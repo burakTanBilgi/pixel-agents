@@ -168,3 +168,55 @@ describe('fireSession', () => {
     expect(readSeveranceIndex(dir)).toEqual([]); // index rolled back
   });
 });
+
+describe('rehireSession', () => {
+  let dir: string;
+  let projectDir: string;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixel-agents-sev-'));
+    projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixel-agents-proj-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(projectDir, { recursive: true, force: true });
+  });
+
+  it('restores the stub to the project dir and de-indexes it', async () => {
+    const { fireSession, rehireSession } = await import('../../src/severanceManager.js');
+    const jsonlFile = path.join(projectDir, 's1.jsonl');
+    fs.writeFileSync(
+      jsonlFile,
+      [
+        JSON.stringify({ type: 'user', uuid: 'u1', message: { role: 'user', content: 'hi' } }),
+        JSON.stringify({
+          type: 'assistant',
+          uuid: 'a1',
+          message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
+        }),
+      ].join('\n') + '\n',
+    );
+    fireSession(dir, {
+      sessionId: 's1',
+      jsonlFile,
+      projectDir,
+      folderName: 'p',
+      palette: 0,
+      hueShift: 0,
+      firedAt: 1,
+    });
+
+    const result = rehireSession(dir, 's1');
+    expect(result).not.toBeNull();
+    expect(result!.restoredPath).toBe(jsonlFile);
+    expect(fs.existsSync(jsonlFile)).toBe(true);
+    expect(fs.existsSync(path.join(dir, 'stubs', 's1.jsonl'))).toBe(false);
+    expect(readSeveranceIndex(dir)).toEqual([]);
+  });
+
+  it('returns null when the session is not in the index', async () => {
+    const { rehireSession } = await import('../../src/severanceManager.js');
+    expect(rehireSession(dir, 'missing')).toBeNull();
+  });
+});

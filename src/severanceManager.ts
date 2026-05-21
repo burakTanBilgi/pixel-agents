@@ -165,3 +165,52 @@ export function fireSession(severanceDir: string, args: FireSessionArgs): Severa
 
   return entry;
 }
+
+/** Result of a successful rehire. */
+export interface RehireResult {
+  /** Absolute path the stub was restored to under ~/.claude/projects. */
+  restoredPath: string;
+  /** The project directory the conversation was restored into. */
+  projectDir: string;
+}
+
+/**
+ * Rehire a fired conversation: move its stub back into ~/.claude/projects so
+ * it becomes a live conversation again, and remove its index entry. Returns
+ * null if the session is not indexed or its stub file is missing (e.g. it
+ * was purged by another window).
+ */
+export function rehireSession(severanceDir: string, sessionId: string): RehireResult | null {
+  const index = readSeveranceIndex(severanceDir);
+  const entry = index.find((e) => e.sessionId === sessionId);
+  if (!entry) return null;
+
+  const stub = stubPath(severanceDir, sessionId);
+  if (!fs.existsSync(stub)) {
+    // Stale entry — drop it so the graveyard refreshes.
+    writeSeveranceIndex(
+      severanceDir,
+      index.filter((e) => e.sessionId !== sessionId),
+    );
+    return null;
+  }
+
+  const restoredPath = path.join(entry.projectDir, `${sessionId}.jsonl`);
+  try {
+    if (!fs.existsSync(entry.projectDir)) {
+      fs.mkdirSync(entry.projectDir, { recursive: true });
+    }
+    // copy + unlink (rename can fail across filesystems).
+    fs.copyFileSync(stub, restoredPath);
+    fs.unlinkSync(stub);
+  } catch (err) {
+    console.error('[Pixel Agents] rehireSession: cannot restore stub:', err);
+    return null;
+  }
+
+  writeSeveranceIndex(
+    severanceDir,
+    index.filter((e) => e.sessionId !== sessionId),
+  );
+  return { restoredPath, projectDir: entry.projectDir };
+}
