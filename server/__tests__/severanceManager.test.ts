@@ -46,3 +46,80 @@ describe('severanceManager index I/O', () => {
     expect(quarantined).toHaveLength(1);
   });
 });
+
+describe('fireSession', () => {
+  let dir: string;
+  let projectDir: string;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixel-agents-sev-'));
+    projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixel-agents-proj-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(projectDir, { recursive: true, force: true });
+  });
+
+  function writeTranscript(sessionId: string): string {
+    const file = path.join(projectDir, `${sessionId}.jsonl`);
+    const lines = [
+      JSON.stringify({
+        type: 'user',
+        uuid: 'u1',
+        parentUuid: null,
+        message: { role: 'user', content: 'Do the thing' },
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        uuid: 'a1',
+        parentUuid: 'u1',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }] },
+      }),
+    ];
+    fs.writeFileSync(file, lines.join('\n') + '\n');
+    return file;
+  }
+
+  it('compacts, stores a stub, deletes the original, and indexes the entry', async () => {
+    const { fireSession } = await import('../../src/severanceManager.js');
+    const jsonlFile = writeTranscript('s1');
+    const entry = fireSession(dir, {
+      sessionId: 's1',
+      jsonlFile,
+      projectDir,
+      folderName: 'proj',
+      palette: 3,
+      hueShift: 45,
+      firedAt: 5000,
+    });
+    expect(entry).not.toBeNull();
+    expect(entry!.displayName).toBe('Do the thing');
+    expect(entry!.palette).toBe(3);
+    expect(fs.existsSync(jsonlFile)).toBe(false); // original destroyed
+    expect(fs.existsSync(path.join(dir, 'stubs', 's1.jsonl'))).toBe(true);
+    expect(readSeveranceIndex(dir).map((e) => e.sessionId)).toEqual(['s1']);
+  });
+
+  it('aborts and keeps the original when compaction fails', async () => {
+    const { fireSession } = await import('../../src/severanceManager.js');
+    // A transcript with no assistant text record -> compactTranscript returns null.
+    const jsonlFile = path.join(projectDir, 's2.jsonl');
+    fs.writeFileSync(
+      jsonlFile,
+      JSON.stringify({ type: 'user', uuid: 'u1', message: { role: 'user', content: 'hi' } }) + '\n',
+    );
+    const entry = fireSession(dir, {
+      sessionId: 's2',
+      jsonlFile,
+      projectDir,
+      folderName: 'proj',
+      palette: 0,
+      hueShift: 0,
+      firedAt: 1,
+    });
+    expect(entry).toBeNull();
+    expect(fs.existsSync(jsonlFile)).toBe(true); // original untouched
+    expect(readSeveranceIndex(dir)).toEqual([]);
+  });
+});

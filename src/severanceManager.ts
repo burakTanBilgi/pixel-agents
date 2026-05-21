@@ -2,7 +2,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { LAYOUT_FILE_DIR, SEVERANCE_DIR_NAME, SEVERANCE_INDEX_FILENAME } from './constants.js';
+import {
+  LAYOUT_FILE_DIR,
+  SEVERANCE_DIR_NAME,
+  SEVERANCE_INDEX_FILENAME,
+  SEVERANCE_STUBS_DIR_NAME,
+} from './constants.js';
+import { compactTranscript, extractDisplayName } from './transcriptCompactor.js';
 import type { SeveranceEntry } from './types.js';
 
 /** Default severance store directory: ~/.pixel-agents/severance. */
@@ -59,4 +65,86 @@ export function writeSeveranceIndex(severanceDir: string, entries: SeveranceEntr
   } catch (err) {
     console.error('[Pixel Agents] Failed to write severance index:', err);
   }
+}
+
+function stubsDir(severanceDir: string): string {
+  return path.join(severanceDir, SEVERANCE_STUBS_DIR_NAME);
+}
+
+function stubPath(severanceDir: string, sessionId: string): string {
+  return path.join(stubsDir(severanceDir), `${sessionId}.jsonl`);
+}
+
+/** Arguments for firing a live conversation. */
+export interface FireSessionArgs {
+  sessionId: string;
+  /** Absolute path to the live transcript under ~/.claude/projects. */
+  jsonlFile: string;
+  /** Absolute path to the ~/.claude/projects/<hash> directory. */
+  projectDir: string;
+  folderName: string;
+  palette: number;
+  hueShift: number;
+  firedAt: number;
+}
+
+/**
+ * Fire a conversation: compact it, store the stub, destroy the original,
+ * and append an index entry. Transactional — the original JSONL is deleted
+ * ONLY after a valid stub has been written. Returns the new index entry,
+ * or null if compaction failed (in which case nothing is changed).
+ */
+export function fireSession(severanceDir: string, args: FireSessionArgs): SeveranceEntry | null {
+  let rawLines: string[];
+  try {
+    rawLines = fs.readFileSync(args.jsonlFile, 'utf-8').split('\n');
+  } catch (err) {
+    console.error('[Pixel Agents] fireSession: cannot read transcript:', err);
+    return null;
+  }
+
+  const stub = compactTranscript(rawLines);
+  if (!stub || stub.length === 0) {
+    return null; // compaction failed — abort, original untouched
+  }
+
+  const displayName = extractDisplayName(rawLines);
+
+  try {
+    // 1. Write the stub.
+    writeFileAtomic(stubPath(severanceDir, args.sessionId), stub.join('\n') + '\n');
+  } catch (err) {
+    console.error('[Pixel Agents] fireSession: cannot write stub:', err);
+    return null; // original still untouched
+  }
+
+  // 2. Destroy the original (point of no return).
+  try {
+    fs.unlinkSync(args.jsonlFile);
+  } catch (err) {
+    console.error('[Pixel Agents] fireSession: cannot delete original:', err);
+    // Roll back the stub so we do not orphan it.
+    try {
+      fs.unlinkSync(stubPath(severanceDir, args.sessionId));
+    } catch {
+      /* ignore */
+    }
+    return null;
+  }
+
+  // 3. Index the entry.
+  const entry: SeveranceEntry = {
+    sessionId: args.sessionId,
+    projectHash: path.basename(args.projectDir),
+    projectDir: args.projectDir,
+    folderName: args.folderName,
+    displayName,
+    palette: args.palette,
+    hueShift: args.hueShift,
+    firedAt: args.firedAt,
+  };
+  const index = readSeveranceIndex(severanceDir).filter((e) => e.sessionId !== args.sessionId);
+  index.push(entry);
+  writeSeveranceIndex(severanceDir, index);
+  return entry;
 }
