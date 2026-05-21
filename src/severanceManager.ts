@@ -2,12 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import {
-  LAYOUT_FILE_DIR,
-  SEVERANCE_DIR_NAME,
-  SEVERANCE_INDEX_FILENAME,
-  SEVERANCE_STUBS_DIR_NAME,
-} from './constants.js';
+import { LAYOUT_FILE_DIR, SEVERANCE_DIR_NAME, SEVERANCE_INDEX_FILENAME } from './constants.js';
 import type { SeveranceEntry } from './types.js';
 
 /** Default severance store directory: ~/.pixel-agents/severance. */
@@ -17,14 +12,6 @@ export function getSeveranceDir(): string {
 
 function indexPath(severanceDir: string): string {
   return path.join(severanceDir, SEVERANCE_INDEX_FILENAME);
-}
-
-function stubsDir(severanceDir: string): string {
-  return path.join(severanceDir, SEVERANCE_STUBS_DIR_NAME);
-}
-
-function stubPath(severanceDir: string, sessionId: string): string {
-  return path.join(stubsDir(severanceDir), `${sessionId}.jsonl`);
 }
 
 /** Atomic write: mkdir -p, write .tmp, rename into place. */
