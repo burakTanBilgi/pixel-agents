@@ -28,6 +28,7 @@ import type {
   OfficeLayout,
   PlacedFurniture,
   Seat,
+  SeveranceEntry,
   TileType as TileTypeVal,
 } from '../types.js';
 import { CharacterState, Direction, MATRIX_EFFECT_DURATION, TILE_SIZE } from '../types.js';
@@ -48,6 +49,8 @@ export class OfficeState {
   cameraFollowId: number | null = null;
   hoveredAgentId: number | null = null;
   hoveredTile: { col: number; row: number } | null = null;
+  /** Fired conversations shown in the graveyard strip. */
+  severanceEntries: SeveranceEntry[] = [];
   /** Maps "parentId:toolId" → sub-agent character ID (negative) */
   subagentIdMap: Map<string, number> = new Map();
   /** Reverse lookup: sub-agent character ID → parent info */
