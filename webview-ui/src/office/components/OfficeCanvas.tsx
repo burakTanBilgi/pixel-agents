@@ -674,25 +674,24 @@ export function OfficeCanvas({
 
   const handleClick = useCallback(
     (e: React.MouseEvent) => {
-      // Graveyard ghost click → rehire.
-      {
-        const pos = screenToWorld(e.clientX, e.clientY);
-        if (pos) {
-          for (const b of graveyardStateRef.current.ghostBounds) {
-            if (
-              pos.deviceX >= b.x &&
-              pos.deviceX <= b.x + b.w &&
-              pos.deviceY >= b.y &&
-              pos.deviceY <= b.y + b.h
-            ) {
-              onRehire?.(b.sessionId);
-              return;
-            }
+      const pos = screenToWorld(e.clientX, e.clientY);
+
+      // Graveyard ghost click → rehire (active in all modes; the strip is always visible).
+      if (pos) {
+        for (const b of graveyardStateRef.current.ghostBounds) {
+          if (
+            pos.deviceX >= b.x &&
+            pos.deviceX <= b.x + b.w &&
+            pos.deviceY >= b.y &&
+            pos.deviceY <= b.y + b.h
+          ) {
+            onRehire?.(b.sessionId);
+            return;
           }
         }
       }
+
       if (isEditMode) return; // handled by mouseDown/mouseUp
-      const pos = screenToWorld(e.clientX, e.clientY);
       if (!pos) return;
 
       const hitId = officeState.getCharacterAt(pos.worldX, pos.worldY);
