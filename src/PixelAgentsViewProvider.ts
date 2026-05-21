@@ -143,9 +143,10 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
 
   /** Run the reaper and notify the webview if anything was purged. */
   private runSeverancePurge(): void {
-    const removed = purgeExpired(getSeveranceDir(), Date.now(), SEVERANCE_RETENTION_MS);
+    const removed = purgeExpired(getSeveranceDir(), Date.now(), SEVERANCE_RETENTION_MS, () =>
+      this.severanceWatcher?.markOwnWrite(),
+    );
     if (removed.length > 0) {
-      this.severanceWatcher?.markOwnWrite();
       this.pushSeverance('severanceUpdated');
     }
   }
@@ -1000,8 +1001,12 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
       clearInterval(this.staleCheckTimer);
       this.staleCheckTimer = null;
     }
-    if (this.severancePurgeTimer) clearInterval(this.severancePurgeTimer);
+    if (this.severancePurgeTimer) {
+      clearInterval(this.severancePurgeTimer);
+      this.severancePurgeTimer = undefined;
+    }
     this.severanceWatcher?.dispose();
+    this.severanceWatcher = undefined;
   }
 }
 

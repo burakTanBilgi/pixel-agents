@@ -223,11 +223,16 @@ export function rehireSession(severanceDir: string, sessionId: string): RehireRe
 /**
  * Permanently delete every stub whose firedAt is older than retentionMs.
  * Returns the removed entries. Idempotent and multi-window safe.
+ *
+ * @param onWillWrite optional — invoked immediately before the index is
+ *   rewritten (only when entries are actually purged), so a caller's index
+ *   watcher can suppress the self-echo.
  */
 export function purgeExpired(
   severanceDir: string,
   now: number,
   retentionMs: number,
+  onWillWrite?: () => void,
 ): SeveranceEntry[] {
   const index = readSeveranceIndex(severanceDir);
   const expired: SeveranceEntry[] = [];
@@ -248,6 +253,7 @@ export function purgeExpired(
       // Best-effort: file may already be gone.
     }
   }
+  onWillWrite?.();
   writeSeveranceIndex(severanceDir, kept);
   return expired;
 }

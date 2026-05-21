@@ -296,4 +296,36 @@ describe('purgeExpired', () => {
     const { purgeExpired } = await import('../../src/severanceManager.js');
     expect(purgeExpired(dir, 1000, 5000)).toEqual([]);
   });
+
+  it('invokes onWillWrite once, right before the index is rewritten', async () => {
+    const { purgeExpired } = await import('../../src/severanceManager.js');
+    const now = 1_000_000;
+    const retention = 1000;
+    const stale: SeveranceEntry = {
+      sessionId: 'stale',
+      projectHash: 'h',
+      projectDir: '/p',
+      folderName: 'f',
+      displayName: 'd',
+      palette: 0,
+      hueShift: 0,
+      firedAt: now - retention - 1,
+    };
+    seed('stale');
+    writeSeveranceIndex(dir, [stale]);
+    let calls = 0;
+    purgeExpired(dir, now, retention, () => {
+      calls++;
+    });
+    expect(calls).toBe(1);
+  });
+
+  it('does not invoke onWillWrite when nothing is expired', async () => {
+    const { purgeExpired } = await import('../../src/severanceManager.js');
+    let calls = 0;
+    purgeExpired(dir, 1000, 5000, () => {
+      calls++;
+    });
+    expect(calls).toBe(0);
+  });
 });
