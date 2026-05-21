@@ -17,12 +17,14 @@
 ## File Structure
 
 **New files:**
+
 - `src/transcriptCompactor.ts` — pure: `compactTranscript()`, `extractDisplayName()`. No `vscode` import.
 - `src/severanceManager.ts` — severance store I/O + fire/rehire/purge. No `vscode` import.
 - `server/__tests__/transcriptCompactor.test.ts` — Vitest unit tests.
 - `server/__tests__/severanceManager.test.ts` — Vitest unit tests.
 
 **Modified files:**
+
 - `src/constants.ts` — severance dir/file name constants.
 - `server/src/constants.ts` — retention/purge timing constants.
 - `src/types.ts` — `SeveranceEntry` interface.
@@ -31,7 +33,7 @@
 - `src/PixelAgentsViewProvider.ts` — severance state, message handlers, purge timer, watcher.
 - `webview-ui/src/office/types.ts` — `SeveranceEntry` mirror type.
 - `webview-ui/src/constants.ts` — graveyard layout/colour constants.
-- `webview-ui/src/hooks/useExtensionMessages.ts` — `severanceLoaded`/`severanceUpdated`/`fireFailed` handling.
+- `webview-ui/src/hooks/useExtensionMessages.ts` — `severanceLoaded`/`severanceUpdated` handling.
 - `webview-ui/src/office/engine/officeState.ts` — `severanceEntries` field.
 - `webview-ui/src/office/engine/renderer.ts` — graveyard strip render pass.
 - `webview-ui/src/office/components/OfficeCanvas.tsx` — graveyard hit-testing.
@@ -43,6 +45,7 @@
 ## Task 1: Constants and the `SeveranceEntry` type
 
 **Files:**
+
 - Modify: `src/constants.ts`
 - Modify: `server/src/constants.ts`
 - Modify: `src/types.ts`
@@ -53,7 +56,6 @@
 Append to the end of `src/constants.ts`:
 
 ```ts
-
 // ── Severance Store ─────────────────────────────────────────
 export const SEVERANCE_DIR_NAME = 'severance';
 export const SEVERANCE_STUBS_DIR_NAME = 'stubs';
@@ -65,7 +67,6 @@ export const SEVERANCE_INDEX_FILENAME = 'index.json';
 Append to the end of `server/src/constants.ts`:
 
 ```ts
-
 // ── Severance Retention ─────────────────────────────────────
 /** Fired conversations are kept this long before permanent deletion. */
 export const SEVERANCE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -80,7 +81,6 @@ export const SEVERANCE_INDEX_POLL_INTERVAL_MS = 2000;
 Append to the end of `src/types.ts`:
 
 ```ts
-
 /** One fired conversation held in the severance store. */
 export interface SeveranceEntry {
   /** Claude session id == stub file basename. */
@@ -107,7 +107,6 @@ export interface SeveranceEntry {
 Append to the end of `webview-ui/src/office/types.ts`:
 
 ```ts
-
 /** One fired conversation shown in the graveyard strip (mirror of the extension type). */
 export interface SeveranceEntry {
   sessionId: string;
@@ -138,6 +137,7 @@ git commit -m "feat: add severance constants and SeveranceEntry type"
 ## Task 2: `transcriptCompactor.ts` — compaction logic (TDD)
 
 **Files:**
+
 - Create: `src/transcriptCompactor.ts`
 - Create: `server/__tests__/transcriptCompactor.test.ts`
 - Modify: `server/tsconfig.test.json`
@@ -183,7 +183,9 @@ const assistantToolUse = {
   sessionId: 's1',
   message: {
     role: 'assistant',
-    content: [{ type: 'tool_use', id: 't1', name: 'Edit', input: { file_path: '/home/x/login.tsx' } }],
+    content: [
+      { type: 'tool_use', id: 't1', name: 'Edit', input: { file_path: '/home/x/login.tsx' } },
+    ],
   },
 };
 
@@ -206,7 +208,10 @@ const lastAssistant = {
 describe('compactTranscript', () => {
   it('keeps first user prompt and last assistant text, re-chained', () => {
     const out = compactTranscript([
-      line(firstUser), line(assistantToolUse), line(toolResult), line(lastAssistant),
+      line(firstUser),
+      line(assistantToolUse),
+      line(toolResult),
+      line(lastAssistant),
     ]);
     expect(out).not.toBeNull();
     expect(out).toHaveLength(2);
@@ -221,7 +226,10 @@ describe('compactTranscript', () => {
 
   it('appends a compaction summary mentioning touched files', () => {
     const out = compactTranscript([
-      line(firstUser), line(assistantToolUse), line(toolResult), line(lastAssistant),
+      line(firstUser),
+      line(assistantToolUse),
+      line(toolResult),
+      line(lastAssistant),
     ]);
     const a = JSON.parse(out![1]);
     const text = a.message.content[0].text as string;
@@ -351,10 +359,7 @@ function isUserTextPrompt(rec: TranscriptRecord): boolean {
   if (typeof content === 'string') return content.trim().length > 0;
   if (Array.isArray(content)) {
     return !content.some(
-      (b) =>
-        typeof b === 'object' &&
-        b !== null &&
-        (b as { type?: string }).type === 'tool_result',
+      (b) => typeof b === 'object' && b !== null && (b as { type?: string }).type === 'tool_result',
     );
   }
   return false;
@@ -421,9 +426,7 @@ export function compactTranscript(rawLines: string[]): string[] | null {
     message: {
       ...(lastAssistant.message ?? {}),
       role: 'assistant',
-      content: [
-        { type: 'text', text: `${existingText}\n\n📋 [Compacted] ${summary}`.trim() },
-      ],
+      content: [{ type: 'text', text: `${existingText}\n\n📋 [Compacted] ${summary}`.trim() }],
     },
   };
 
@@ -480,6 +483,7 @@ git commit -m "feat: add transcript compactor for severance stubs"
 ## Task 3: `severanceManager.ts` — index read/write + corruption recovery (TDD)
 
 **Files:**
+
 - Create: `src/severanceManager.ts`
 - Create: `server/__tests__/severanceManager.test.ts`
 - Modify: `server/tsconfig.test.json`
@@ -504,10 +508,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { SeveranceEntry } from '../../src/types.js';
-import {
-  readSeveranceIndex,
-  writeSeveranceIndex,
-} from '../../src/severanceManager.js';
+import { readSeveranceIndex, writeSeveranceIndex } from '../../src/severanceManager.js';
 
 describe('severanceManager index I/O', () => {
   let dir: string;
@@ -526,8 +527,14 @@ describe('severanceManager index I/O', () => {
 
   it('round-trips entries through write then read', () => {
     const entry: SeveranceEntry = {
-      sessionId: 's1', projectHash: '-home-x', projectDir: '/p',
-      folderName: 'x', displayName: 'hi', palette: 2, hueShift: 0, firedAt: 1000,
+      sessionId: 's1',
+      projectHash: '-home-x',
+      projectDir: '/p',
+      folderName: 'x',
+      displayName: 'hi',
+      palette: 2,
+      hueShift: 0,
+      firedAt: 1000,
     };
     writeSeveranceIndex(dir, [entry]);
     expect(readSeveranceIndex(dir)).toEqual([entry]);
@@ -559,12 +566,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import {
-  LAYOUT_FILE_DIR,
-  SEVERANCE_DIR_NAME,
-  SEVERANCE_INDEX_FILENAME,
-  SEVERANCE_STUBS_DIR_NAME,
-} from './constants.js';
+import { LAYOUT_FILE_DIR, SEVERANCE_DIR_NAME, SEVERANCE_INDEX_FILENAME } from './constants.js';
 import type { SeveranceEntry } from './types.js';
 
 /** Default severance store directory: ~/.pixel-agents/severance. */
@@ -574,14 +576,6 @@ export function getSeveranceDir(): string {
 
 function indexPath(severanceDir: string): string {
   return path.join(severanceDir, SEVERANCE_INDEX_FILENAME);
-}
-
-function stubsDir(severanceDir: string): string {
-  return path.join(severanceDir, SEVERANCE_STUBS_DIR_NAME);
-}
-
-function stubPath(severanceDir: string, sessionId: string): string {
-  return path.join(stubsDir(severanceDir), `${sessionId}.jsonl`);
 }
 
 /** Atomic write: mkdir -p, write .tmp, rename into place. */
@@ -649,6 +643,7 @@ git commit -m "feat: add severance index read/write with corruption recovery"
 ## Task 4: `fireSession` (TDD)
 
 **Files:**
+
 - Modify: `src/severanceManager.ts`
 - Modify: `server/__tests__/severanceManager.test.ts`
 
@@ -674,8 +669,18 @@ describe('fireSession', () => {
   function writeTranscript(sessionId: string): string {
     const file = path.join(projectDir, `${sessionId}.jsonl`);
     const lines = [
-      JSON.stringify({ type: 'user', uuid: 'u1', parentUuid: null, message: { role: 'user', content: 'Do the thing' } }),
-      JSON.stringify({ type: 'assistant', uuid: 'a1', parentUuid: 'u1', message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }] } }),
+      JSON.stringify({
+        type: 'user',
+        uuid: 'u1',
+        parentUuid: null,
+        message: { role: 'user', content: 'Do the thing' },
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        uuid: 'a1',
+        parentUuid: 'u1',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }] },
+      }),
     ];
     fs.writeFileSync(file, lines.join('\n') + '\n');
     return file;
@@ -685,8 +690,13 @@ describe('fireSession', () => {
     const { fireSession } = await import('../../src/severanceManager.js');
     const jsonlFile = writeTranscript('s1');
     const entry = fireSession(dir, {
-      sessionId: 's1', jsonlFile, projectDir, folderName: 'proj',
-      palette: 3, hueShift: 45, firedAt: 5000,
+      sessionId: 's1',
+      jsonlFile,
+      projectDir,
+      folderName: 'proj',
+      palette: 3,
+      hueShift: 45,
+      firedAt: 5000,
     });
     expect(entry).not.toBeNull();
     expect(entry!.displayName).toBe('Do the thing');
@@ -700,10 +710,18 @@ describe('fireSession', () => {
     const { fireSession } = await import('../../src/severanceManager.js');
     // A transcript with no assistant text record -> compactTranscript returns null.
     const jsonlFile = path.join(projectDir, 's2.jsonl');
-    fs.writeFileSync(jsonlFile, JSON.stringify({ type: 'user', uuid: 'u1', message: { role: 'user', content: 'hi' } }) + '\n');
+    fs.writeFileSync(
+      jsonlFile,
+      JSON.stringify({ type: 'user', uuid: 'u1', message: { role: 'user', content: 'hi' } }) + '\n',
+    );
     const entry = fireSession(dir, {
-      sessionId: 's2', jsonlFile, projectDir, folderName: 'proj',
-      palette: 0, hueShift: 0, firedAt: 1,
+      sessionId: 's2',
+      jsonlFile,
+      projectDir,
+      folderName: 'proj',
+      palette: 0,
+      hueShift: 0,
+      firedAt: 1,
     });
     expect(entry).toBeNull();
     expect(fs.existsSync(jsonlFile)).toBe(true); // original untouched
@@ -719,15 +737,34 @@ Expected: FAIL — `fireSession` is not exported.
 
 - [ ] **Step 3: Implement `fireSession`**
 
-Add to `src/severanceManager.ts` — first extend the imports at the top:
+Add to `src/severanceManager.ts`. First, add `SEVERANCE_STUBS_DIR_NAME` to the existing `./constants.js` import so it reads:
+
+```ts
+import {
+  LAYOUT_FILE_DIR,
+  SEVERANCE_DIR_NAME,
+  SEVERANCE_INDEX_FILENAME,
+  SEVERANCE_STUBS_DIR_NAME,
+} from './constants.js';
+```
+
+Add a new import for the compactor:
 
 ```ts
 import { compactTranscript, extractDisplayName } from './transcriptCompactor.js';
 ```
 
-Then append:
+Then append the stub-path helpers and the fire logic:
 
 ```ts
+function stubsDir(severanceDir: string): string {
+  return path.join(severanceDir, SEVERANCE_STUBS_DIR_NAME);
+}
+
+function stubPath(severanceDir: string, sessionId: string): string {
+  return path.join(stubsDir(severanceDir), `${sessionId}.jsonl`);
+}
+
 /** Arguments for firing a live conversation. */
 export interface FireSessionArgs {
   sessionId: string;
@@ -820,6 +857,7 @@ git commit -m "feat: add transactional fireSession to severance manager"
 ## Task 5: `rehireSession` (TDD)
 
 **Files:**
+
 - Modify: `src/severanceManager.ts`
 - Modify: `server/__tests__/severanceManager.test.ts`
 
@@ -849,10 +887,22 @@ describe('rehireSession', () => {
       jsonlFile,
       [
         JSON.stringify({ type: 'user', uuid: 'u1', message: { role: 'user', content: 'hi' } }),
-        JSON.stringify({ type: 'assistant', uuid: 'a1', message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } }),
+        JSON.stringify({
+          type: 'assistant',
+          uuid: 'a1',
+          message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
+        }),
       ].join('\n') + '\n',
     );
-    fireSession(dir, { sessionId: 's1', jsonlFile, projectDir, folderName: 'p', palette: 0, hueShift: 0, firedAt: 1 });
+    fireSession(dir, {
+      sessionId: 's1',
+      jsonlFile,
+      projectDir,
+      folderName: 'p',
+      palette: 0,
+      hueShift: 0,
+      firedAt: 1,
+    });
 
     const result = rehireSession(dir, 's1');
     expect(result).not.toBeNull();
@@ -901,7 +951,10 @@ export function rehireSession(severanceDir: string, sessionId: string): RehireRe
   const stub = stubPath(severanceDir, sessionId);
   if (!fs.existsSync(stub)) {
     // Stale entry — drop it so the graveyard refreshes.
-    writeSeveranceIndex(severanceDir, index.filter((e) => e.sessionId !== sessionId));
+    writeSeveranceIndex(
+      severanceDir,
+      index.filter((e) => e.sessionId !== sessionId),
+    );
     return null;
   }
 
@@ -918,7 +971,10 @@ export function rehireSession(severanceDir: string, sessionId: string): RehireRe
     return null;
   }
 
-  writeSeveranceIndex(severanceDir, index.filter((e) => e.sessionId !== sessionId));
+  writeSeveranceIndex(
+    severanceDir,
+    index.filter((e) => e.sessionId !== sessionId),
+  );
   return { restoredPath, projectDir: entry.projectDir };
 }
 ```
@@ -940,6 +996,7 @@ git commit -m "feat: add rehireSession to severance manager"
 ## Task 6: `purgeExpired` (TDD)
 
 **Files:**
+
 - Modify: `src/severanceManager.ts`
 - Modify: `server/__tests__/severanceManager.test.ts`
 
@@ -959,7 +1016,7 @@ describe('purgeExpired', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  function seed(sessionId: string, firedAt: number): void {
+  function seed(sessionId: string): void {
     fs.mkdirSync(path.join(dir, 'stubs'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'stubs', `${sessionId}.jsonl`), '{}\n');
   }
@@ -969,15 +1026,27 @@ describe('purgeExpired', () => {
     const now = 1_000_000;
     const retention = 7 * 24 * 60 * 60 * 1000;
     const fresh: SeveranceEntry = {
-      sessionId: 'fresh', projectHash: 'h', projectDir: '/p', folderName: 'f',
-      displayName: 'd', palette: 0, hueShift: 0, firedAt: now - 1000,
+      sessionId: 'fresh',
+      projectHash: 'h',
+      projectDir: '/p',
+      folderName: 'f',
+      displayName: 'd',
+      palette: 0,
+      hueShift: 0,
+      firedAt: now - 1000,
     };
     const stale: SeveranceEntry = {
-      sessionId: 'stale', projectHash: 'h', projectDir: '/p', folderName: 'f',
-      displayName: 'd', palette: 0, hueShift: 0, firedAt: now - retention - 1,
+      sessionId: 'stale',
+      projectHash: 'h',
+      projectDir: '/p',
+      folderName: 'f',
+      displayName: 'd',
+      palette: 0,
+      hueShift: 0,
+      firedAt: now - retention - 1,
     };
-    seed('fresh', fresh.firedAt);
-    seed('stale', stale.firedAt);
+    seed('fresh');
+    seed('stale');
     writeSeveranceIndex(dir, [fresh, stale]);
 
     const removed = purgeExpired(dir, now, retention);
@@ -1007,11 +1076,16 @@ Append to `src/severanceManager.ts`:
 /**
  * Permanently delete every stub whose firedAt is older than retentionMs.
  * Returns the removed entries. Idempotent and multi-window safe.
+ *
+ * @param onWillWrite optional — invoked immediately before the index is
+ *   rewritten (only when entries are actually purged), so a caller's index
+ *   watcher can suppress the self-echo.
  */
 export function purgeExpired(
   severanceDir: string,
   now: number,
   retentionMs: number,
+  onWillWrite?: () => void,
 ): SeveranceEntry[] {
   const index = readSeveranceIndex(severanceDir);
   const expired: SeveranceEntry[] = [];
@@ -1032,6 +1106,7 @@ export function purgeExpired(
       // Best-effort: file may already be gone.
     }
   }
+  onWillWrite?.();
   writeSeveranceIndex(severanceDir, kept);
   return expired;
 }
@@ -1040,7 +1115,7 @@ export function purgeExpired(
 - [ ] **Step 4: Run the test to verify it passes**
 
 Run: `npm run test:server -- severanceManager`
-Expected: PASS — all 9 tests green.
+Expected: PASS — all 11 tests green (9 existing + 2 new).
 
 - [ ] **Step 5: Commit**
 
@@ -1054,6 +1129,7 @@ git commit -m "feat: add purgeExpired reaper to severance manager"
 ## Task 7: `watchSeveranceIndex` for cross-window sync
 
 **Files:**
+
 - Modify: `src/severanceManager.ts`
 
 This mirrors `watchLayoutFile` in `src/layoutPersistence.ts` (which is verified by use, not unit-tested — `fs.watch` timing is impractical to unit test).
@@ -1180,6 +1256,7 @@ git commit -m "feat: add cross-window severance index watcher"
 ## Task 8: Export `adoptExternalSession` and add `adoptExistingFolderSessions`
 
 **Files:**
+
 - Modify: `src/fileWatcher.ts`
 
 - [ ] **Step 1: Export `adoptExternalSession`**
@@ -1197,11 +1274,14 @@ Append this new exported function to the end of `src/fileWatcher.ts`:
 ```ts
 /**
  * Adopt every existing conversation JSONL in a project directory as an idle
- * external agent (an "employee"). Skips files already tracked by an agent.
+ * external agent (an "employee"). Skips files already tracked by an agent and
+ * files whose session id is in the severance index (fired employees — their
+ * stub lives in the graveyard, not at a desk).
  * Run once after restoreAgents on webview-ready.
  */
 export function adoptExistingFolderSessions(
   projectDir: string,
+  firedSessionIds: Set<string>,
   knownJsonlFiles: Set<string>,
   nextAgentIdRef: { current: number },
   agents: Map<number, AgentState>,
@@ -1225,6 +1305,9 @@ export function adoptExistingFolderSessions(
   const folderName = folderNameFromProjectDir(path.basename(projectDir));
 
   for (const file of files) {
+    // Skip fired employees — their stub belongs in the graveyard, not at a desk.
+    if (firedSessionIds.has(path.basename(file, '.jsonl'))) continue;
+
     const normalized = path.resolve(file);
     let tracked = false;
     for (const agent of agents.values()) {
@@ -1249,6 +1332,7 @@ export function adoptExistingFolderSessions(
       persistAgents,
       folderName,
     );
+    console.log(`[Pixel Agents] Watcher: adopted existing folder session ${path.basename(file)}`);
   }
 }
 ```
@@ -1270,6 +1354,7 @@ git commit -m "feat: adopt existing folder conversations as idle employees"
 ## Task 9: Provider — severance state, load on ready, purge timer, watcher
 
 **Files:**
+
 - Modify: `src/PixelAgentsViewProvider.ts`
 
 - [ ] **Step 1: Add imports**
@@ -1285,10 +1370,9 @@ import {
   type SeveranceWatcher,
 } from './severanceManager.js';
 import { SEVERANCE_PURGE_INTERVAL_MS, SEVERANCE_RETENTION_MS } from '../server/src/constants.js';
-import { adoptExistingFolderSessions } from './fileWatcher.js';
 ```
 
-> Note: `../server/src/constants.js` is already imported by `fileWatcher.ts`; confirm the relative path resolves the same way from `PixelAgentsViewProvider.ts` (both are in `src/`).
+> Note: `../server/src/constants.js` is already imported by `fileWatcher.ts`; confirm the relative path resolves the same way from `PixelAgentsViewProvider.ts` (both are in `src/`). The `adoptExistingFolderSessions` import is added in Task 10, where it is first used — adding it here would fail `noUnusedLocals`. Run `npm run lint` and reorder imports if `simple-import-sort` requires it.
 
 - [ ] **Step 2: Add instance fields**
 
@@ -1313,9 +1397,13 @@ Add this private method to the class (near the other private helpers, e.g. after
 
   /** Run the reaper and notify the webview if anything was purged. */
   private runSeverancePurge(): void {
-    const removed = purgeExpired(getSeveranceDir(), Date.now(), SEVERANCE_RETENTION_MS);
+    const removed = purgeExpired(
+      getSeveranceDir(),
+      Date.now(),
+      SEVERANCE_RETENTION_MS,
+      () => this.severanceWatcher?.markOwnWrite(),
+    );
     if (removed.length > 0) {
-      this.severanceWatcher?.markOwnWrite();
       this.pushSeverance('severanceUpdated');
     }
   }
@@ -1326,29 +1414,33 @@ Add this private method to the class (near the other private helpers, e.g. after
 In the `webviewReady` branch, immediately after the `settingsLoaded` `postMessage` call (around line 511), add:
 
 ```ts
-        // Severance: purge expired, push current state, start reaper + watcher.
-        this.runSeverancePurge();
-        this.pushSeverance('severanceLoaded');
-        if (!this.severancePurgeTimer) {
-          this.severancePurgeTimer = setInterval(
-            () => this.runSeverancePurge(),
-            SEVERANCE_PURGE_INTERVAL_MS,
-          );
-        }
-        if (!this.severanceWatcher) {
-          this.severanceWatcher = watchSeveranceIndex(getSeveranceDir(), (entries) => {
-            this.webview?.postMessage({ type: 'severanceUpdated', entries });
-          });
-        }
+// Severance: purge expired, push current state, start reaper + watcher.
+this.runSeverancePurge();
+this.pushSeverance('severanceLoaded');
+if (!this.severancePurgeTimer) {
+  this.severancePurgeTimer = setInterval(
+    () => this.runSeverancePurge(),
+    SEVERANCE_PURGE_INTERVAL_MS,
+  );
+}
+if (!this.severanceWatcher) {
+  this.severanceWatcher = watchSeveranceIndex(getSeveranceDir(), (entries) => {
+    this.webview?.postMessage({ type: 'severanceUpdated', entries });
+  });
+}
 ```
 
 - [ ] **Step 5: Dispose the timer and watcher**
 
-Find the `dispose()` method and add to its body:
+Find the `dispose()` method and add to its body (null the fields after cleanup, matching the existing timer-disposal pattern in the file):
 
 ```ts
-    this.severancePurgeTimer && clearInterval(this.severancePurgeTimer);
-    this.severanceWatcher?.dispose();
+if (this.severancePurgeTimer) {
+  clearInterval(this.severancePurgeTimer);
+  this.severancePurgeTimer = undefined;
+}
+this.severanceWatcher?.dispose();
+this.severanceWatcher = undefined;
 ```
 
 - [ ] **Step 6: Verify type-check and lint pass**
@@ -1368,38 +1460,52 @@ git commit -m "feat: load severance state, reaper timer, and index watcher"
 ## Task 10: Provider — `adoptExistingFolderSessions` call
 
 **Files:**
+
 - Modify: `src/PixelAgentsViewProvider.ts`
 
-- [ ] **Step 1: Call `adoptExistingFolderSessions` after `ensureProjectScan`**
+- [ ] **Step 1: Add the import**
 
-In the `webviewReady` handler, immediately after the `ensureProjectScan(...)` call (it ends around line 553), add:
+Add this import to `src/PixelAgentsViewProvider.ts` near the other imports (run `npm run lint` afterward and reorder if `simple-import-sort` requires):
 
 ```ts
-        // Show every existing conversation in this folder as an idle employee.
-        adoptExistingFolderSessions(
-          projectDir,
-          this.knownJsonlFiles,
-          this.nextAgentId,
-          this.agents,
-          this.fileWatchers,
-          this.pollingTimers,
-          this.waitingTimers,
-          this.permissionTimers,
-          this.webview,
-          this.persistAgents,
-        );
+import { adoptExistingFolderSessions } from './fileWatcher.js';
 ```
 
-- [ ] **Step 2: Verify type-check and lint pass**
+- [ ] **Step 2: Call `adoptExistingFolderSessions` after `ensureProjectScan`**
+
+In the `webviewReady` handler, immediately after the `ensureProjectScan(...)` call (it ends around line 553), add. This reads the severance index once and passes the set of fired session ids so fired conversations are NOT adopted as desk characters:
+
+```ts
+// Show every existing conversation in this folder as an idle employee,
+// skipping any that are currently fired (in the graveyard).
+const firedSessionIds = new Set(readSeveranceIndex(getSeveranceDir()).map((e) => e.sessionId));
+adoptExistingFolderSessions(
+  projectDir,
+  firedSessionIds,
+  this.knownJsonlFiles,
+  this.nextAgentId,
+  this.agents,
+  this.fileWatchers,
+  this.pollingTimers,
+  this.waitingTimers,
+  this.permissionTimers,
+  this.webview,
+  this.persistAgents,
+);
+```
+
+(`readSeveranceIndex` and `getSeveranceDir` are imported in Task 9.)
+
+- [ ] **Step 3: Verify type-check and lint pass**
 
 Run: `npm run check-types && npm run lint`
 Expected: PASS.
 
-- [ ] **Step 3: Manual verification**
+- [ ] **Step 4: Manual verification**
 
 Build and load the extension (`npm run build`, then F5). Open the Pixel Agents panel on a folder that has past conversations in `~/.claude/projects/<hash>/`. Confirm a character appears for each existing conversation.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add src/PixelAgentsViewProvider.ts
@@ -1411,9 +1517,14 @@ git commit -m "feat: adopt existing folder conversations on panel open"
 ## Task 11: Provider — `fireSession` message handler
 
 **Files:**
+
 - Modify: `src/PixelAgentsViewProvider.ts`
 
-- [ ] **Step 1: Add the `fireSession` branch to the message dispatch**
+- [ ] **Step 1: Add `fireSession` to the severanceManager import**
+
+Add `fireSession` to the existing `import { ... } from './severanceManager.js';` block in `src/PixelAgentsViewProvider.ts` (the one that already imports `getSeveranceDir`, `purgeExpired`, `readSeveranceIndex`, `watchSeveranceIndex`, `SeveranceWatcher`). Run `npm run lint` afterward and let it sort if needed.
+
+- [ ] **Step 2: Add the `fireSession` branch to the message dispatch**
 
 Add a new `else if` branch in the `onDidReceiveMessage` chain (e.g. right after the `setWatchAllSessions` branch):
 
@@ -1422,8 +1533,8 @@ Add a new `else if` branch in the `onDidReceiveMessage` chain (e.g. right after 
         const agentId = message.id as number;
         const agent = this.agents.get(agentId);
         if (agent) {
-          const { fireSession } = await import('./severanceManager.js');
-          this.severanceWatcher?.markOwnWrite();
+          // fireSession writes the index; the watcher self-echo is harmless —
+          // the webview just re-renders the same graveyard data idempotently.
           const entry = fireSession(getSeveranceDir(), {
             sessionId: agent.sessionId,
             jsonlFile: agent.jsonlFile,
@@ -1436,30 +1547,35 @@ Add a new `else if` branch in the `onDidReceiveMessage` chain (e.g. right after 
           if (entry) {
             this.knownJsonlFiles.delete(agent.jsonlFile);
             removeAgent(
-              agentId, this.agents, this.fileWatchers, this.pollingTimers,
-              this.waitingTimers, this.permissionTimers, this.jsonlPollTimers,
+              agentId,
+              this.agents,
+              this.fileWatchers,
+              this.pollingTimers,
+              this.waitingTimers,
+              this.permissionTimers,
+              this.jsonlPollTimers,
               this.persistAgents,
             );
             this.webview?.postMessage({ type: 'agentClosed', id: agentId });
             this.pushSeverance('severanceUpdated');
           } else {
-            this.webview?.postMessage({
-              type: 'fireFailed',
-              id: agentId,
-              reason: 'Could not compact the conversation — it stays at its desk.',
-            });
+            // Compaction failed — show the notice from the extension host.
+            // (window.alert/confirm are no-ops inside a VS Code webview.)
+            vscode.window.showWarningMessage(
+              'Pixel Agents: Could not compact the conversation — it stays at its desk.',
+            );
           }
         }
 ```
 
-> Note: `removeAgent`, `path`, and `getProjectDirPath` are already imported in this file — confirm `removeAgent` and `path` are in scope (they are used elsewhere in the dispatch). The handler is already `async`, so `await import(...)` is valid.
+> Note: `removeAgent` and `path` are already imported in this file (used elsewhere in the dispatch — confirm by reading the file). Confirm the `removeAgent` parameter list above matches its actual signature; if `src/agentManager.ts`'s `removeAgent` takes a different argument list, use the actual one. The handler is already `async`.
 
-- [ ] **Step 2: Verify type-check and lint pass**
+- [ ] **Step 3: Verify type-check and lint pass**
 
 Run: `npm run check-types && npm run lint`
 Expected: PASS.
 
-- [ ] **Step 3: Commit**
+- [ ] **Step 4: Commit**
 
 ```bash
 git add src/PixelAgentsViewProvider.ts
@@ -1471,20 +1587,21 @@ git commit -m "feat: handle fireSession message in the provider"
 ## Task 12: Provider — `rehireSession` message handler
 
 **Files:**
+
 - Modify: `src/PixelAgentsViewProvider.ts`
 
-- [ ] **Step 1: Add the `rehireSession` branch to the message dispatch**
+- [ ] **Step 1: Add the imports**
+
+Add `rehireSession` to the existing `import { ... } from './severanceManager.js';` block, and add `adoptExternalSession` to the existing `import { ... } from './fileWatcher.js';` block (which already imports `adoptExistingFolderSessions`). Run `npm run lint` afterward and let it sort if needed.
+
+- [ ] **Step 2: Add the `rehireSession` branch to the message dispatch**
 
 Add a new `else if` branch right after the `fireSession` branch:
 
 ```ts
       } else if (message.type === 'rehireSession') {
         const sessionId = message.sessionId as string;
-        const { rehireSession, adoptExternalSession } = {
-          ...(await import('./severanceManager.js')),
-          ...(await import('./fileWatcher.js')),
-        };
-        this.severanceWatcher?.markOwnWrite();
+        // rehireSession writes the index; the watcher self-echo is harmless.
         const result = rehireSession(getSeveranceDir(), sessionId);
         if (result) {
           this.knownJsonlFiles.add(result.restoredPath);
@@ -1505,14 +1622,14 @@ Add a new `else if` branch right after the `fireSession` branch:
         this.pushSeverance('severanceUpdated');
 ```
 
-> Note: `adoptExternalSession` is exported from `fileWatcher.ts` by Task 8. If the combined-import spread above trips the linter, instead add `adoptExternalSession` to the static `import { adoptExistingFolderSessions } from './fileWatcher.js';` line from Task 9 (making it `import { adoptExistingFolderSessions, adoptExternalSession } from './fileWatcher.js';`) and call it directly without the dynamic import.
+> Note: `adoptExternalSession` is exported from `fileWatcher.ts` (Task 8). `path` is already imported. Confirm the `adoptExternalSession` parameter list above matches its actual signature in `src/fileWatcher.ts`.
 
-- [ ] **Step 2: Verify type-check and lint pass**
+- [ ] **Step 3: Verify type-check and lint pass**
 
 Run: `npm run check-types && npm run lint`
 Expected: PASS.
 
-- [ ] **Step 3: Commit**
+- [ ] **Step 4: Commit**
 
 ```bash
 git add src/PixelAgentsViewProvider.ts
@@ -1524,6 +1641,7 @@ git commit -m "feat: handle rehireSession message in the provider"
 ## Task 13: Webview — severance message handling
 
 **Files:**
+
 - Modify: `webview-ui/src/hooks/useExtensionMessages.ts`
 
 - [ ] **Step 1: Import the type and add state**
@@ -1537,7 +1655,7 @@ import type { SeveranceEntry } from '../office/types.js';
 Add a `useState` near the other state declarations (e.g. by `watchAllSessions`):
 
 ```ts
-  const [severanceEntries, setSeveranceEntries] = useState<SeveranceEntry[]>([]);
+const [severanceEntries, setSeveranceEntries] = useState<SeveranceEntry[]>([]);
 ```
 
 - [ ] **Step 2: Add fields to `ExtensionMessageState`**
@@ -1550,20 +1668,16 @@ In the `ExtensionMessageState` interface, add:
 
 - [ ] **Step 3: Handle the incoming messages**
 
-Add these `else if` branches to the message handler chain (e.g. after the `settingsLoaded` branch):
+Add this `else if` branch to the message handler chain (e.g. after the `settingsLoaded` branch):
 
 ```ts
         } else if (msg.type === 'severanceLoaded' || msg.type === 'severanceUpdated') {
           const entries = (msg.entries as SeveranceEntry[]) ?? [];
           setSeveranceEntries(entries);
           os.severanceEntries = entries;
-        } else if (msg.type === 'fireFailed') {
-          // Compaction failed — the employee stays. Surface a brief notice.
-          console.warn('[Pixel Agents] Fire failed:', msg.reason);
-          window.alert(typeof msg.reason === 'string' ? msg.reason : 'Could not fire that employee.');
 ```
 
-> Note: `os.severanceEntries` is added to `OfficeState` in Task 14. The assignment here will type-check only after Task 14 — when implementing, do Task 14 first or treat the build as red until then.
+> Note: there is no `fireFailed` webview message — compaction failures are surfaced directly from the extension host via `vscode.window.showWarningMessage` (browser dialog APIs like `window.alert` are no-ops inside a VS Code webview). `os.severanceEntries` is added to `OfficeState` in Task 14; do Task 14 first so this assignment type-checks.
 
 - [ ] **Step 4: Return the new field**
 
@@ -1585,6 +1699,7 @@ git commit -m "feat: handle severance messages in the webview"
 ## Task 14: Webview — `severanceEntries` field on `OfficeState`
 
 **Files:**
+
 - Modify: `webview-ui/src/office/engine/officeState.ts`
 
 - [ ] **Step 1: Import the type**
@@ -1623,6 +1738,7 @@ git commit -m "feat: hold severance entries on office state"
 ## Task 15: Webview — graveyard strip rendering
 
 **Files:**
+
 - Modify: `webview-ui/src/constants.ts`
 - Modify: `webview-ui/src/office/engine/renderer.ts`
 
@@ -1631,7 +1747,6 @@ git commit -m "feat: hold severance entries on office state"
 Append to `webview-ui/src/constants.ts`:
 
 ```ts
-
 // ── Graveyard (severance strip) ──────────────────────────────
 export const GRAVEYARD_STRIP_HEIGHT_PX = 56;
 export const GRAVEYARD_GHOST_SLOT_WIDTH_PX = 64;
@@ -1779,9 +1894,9 @@ function renderGraveyardStrip(
 In `renderFrame`, immediately before `return { offsetX, offsetY };`, add:
 
 ```ts
-  if (graveyard) {
-    renderGraveyardStrip(ctx, canvasWidth, canvasHeight, graveyard);
-  }
+if (graveyard) {
+  renderGraveyardStrip(ctx, canvasWidth, canvasHeight, graveyard);
+}
 ```
 
 - [ ] **Step 6: Verify the webview builds**
@@ -1801,14 +1916,15 @@ git commit -m "feat: render the graveyard strip overlay"
 ## Task 16: Webview — pass graveyard data and hit-test clicks
 
 **Files:**
+
 - Modify: `webview-ui/src/office/components/OfficeCanvas.tsx`
 
 - [ ] **Step 1: Add a prop for the rehire callback**
 
-In the `OfficeCanvas` props interface, add:
+In the `OfficeCanvas` props interface, add (optional — Task 18 supplies it; optional keeps this task's commit building green):
 
 ```ts
-  onRehire: (sessionId: string) => void;
+  onRehire?: (sessionId: string) => void;
 ```
 
 - [ ] **Step 2: Add a graveyard render-state ref**
@@ -1816,7 +1932,7 @@ In the `OfficeCanvas` props interface, add:
 Near the other refs (e.g. `deleteButtonBoundsRef`), add:
 
 ```ts
-  const graveyardStateRef = useRef<GraveyardRenderState>({ entries: [], ghostBounds: [] });
+const graveyardStateRef = useRef<GraveyardRenderState>({ entries: [], ghostBounds: [] });
 ```
 
 Add the import for the type:
@@ -1830,7 +1946,7 @@ import type { GraveyardRenderState } from '../engine/renderer.js';
 In the render loop, right before the `renderFrame(...)` call, refresh the entries from office state:
 
 ```ts
-    graveyardStateRef.current.entries = officeState.severanceEntries;
+graveyardStateRef.current.entries = officeState.severanceEntries;
 ```
 
 Then add `graveyardStateRef.current` as the final argument to the `renderFrame(...)` call (after `layoutRows`):
@@ -1844,23 +1960,23 @@ Then add `graveyardStateRef.current` as the final argument to the `renderFrame(.
 At the very top of the `handleClick` callback body (before the `screenToWorld` / `getCharacterAt` logic), add:
 
 ```ts
-    // Graveyard ghost click → rehire.
-    {
-      const pos = screenToWorld(e.clientX, e.clientY);
-      if (pos) {
-        for (const b of graveyardStateRef.current.ghostBounds) {
-          if (
-            pos.deviceX >= b.x &&
-            pos.deviceX <= b.x + b.w &&
-            pos.deviceY >= b.y &&
-            pos.deviceY <= b.y + b.h
-          ) {
-            onRehire(b.sessionId);
-            return;
-          }
-        }
+// Graveyard ghost click → rehire.
+{
+  const pos = screenToWorld(e.clientX, e.clientY);
+  if (pos) {
+    for (const b of graveyardStateRef.current.ghostBounds) {
+      if (
+        pos.deviceX >= b.x &&
+        pos.deviceX <= b.x + b.w &&
+        pos.deviceY >= b.y &&
+        pos.deviceY <= b.y + b.h
+      ) {
+        onRehire?.(b.sessionId);
+        return;
       }
     }
+  }
+}
 ```
 
 Add `onRehire` to the `handleClick` `useCallback` dependency array.
@@ -1879,52 +1995,104 @@ git commit -m "feat: render graveyard data and hit-test rehire clicks"
 
 ---
 
-## Task 17: Webview — Fire button in `ToolOverlay`
+## Task 17: Webview — Fire button in `ToolOverlay` (+ extension-side confirm)
 
 **Files:**
+
 - Modify: `webview-ui/src/office/components/ToolOverlay.tsx`
+- Modify: `src/PixelAgentsViewProvider.ts`
 
 - [ ] **Step 1: Add the prop**
 
-In the `ToolOverlayProps` interface, add:
+In the `ToolOverlayProps` interface, add (optional — Task 18 supplies it; optional keeps this task's commit building green):
 
 ```ts
-  onFireAgent: (id: number) => void;
+  onFireAgent?: (id: number) => void;
 ```
 
 And add `onFireAgent` to the destructured props of the component.
 
 - [ ] **Step 2: Add the Fire button next to the close button**
 
-In the JSX, inside the same `isSelected && !isSub` block that renders the close `×` button, add a Fire button immediately before the close `Button`:
+In the JSX, inside the same `isSelected && !isSub` block that renders the close `×` button, add a Fire button immediately before the close `Button`. The confirmation is handled extension-side (Step 3) — `window.confirm` is a no-op inside a VS Code webview, so the button just sends the request:
 
 ```tsx
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={(e) => {
-            e.stopPropagation();
-            if (window.confirm('Fire this employee? They get a 7-day severance, then are gone for good.')) {
-              onFireAgent(id);
-            }
-          }}
-          title="Fire employee"
-          className="ml-2 shrink-0 leading-none"
-        >
-          🔥
-        </Button>
+<Button
+  variant="ghost"
+  size="icon"
+  onClick={(e) => {
+    e.stopPropagation();
+    onFireAgent?.(id);
+  }}
+  title="Fire employee"
+  className="ml-2 shrink-0 leading-none"
+>
+  🔥
+</Button>
 ```
 
-- [ ] **Step 3: Verify the webview builds**
+- [ ] **Step 3: Add the modal confirm to the provider's `fireSession` handler**
 
-Run: `cd webview-ui && npx tsc -b && cd ..`
-Expected: PASS (App.tsx passes `onFireAgent` in Task 18).
+In `src/PixelAgentsViewProvider.ts`, the `fireSession` message handler currently does `const agent = this.agents.get(agentId); if (agent) { <fire logic> }`. Wrap the entire `<fire logic>` (everything inside `if (agent)`) in a modal confirmation — `vscode.window.showWarningMessage` with `{ modal: true }` works reliably from the extension host. The branch becomes exactly:
 
-- [ ] **Step 4: Commit**
+```ts
+      } else if (message.type === 'fireSession') {
+        const agentId = message.id as number;
+        const agent = this.agents.get(agentId);
+        if (agent) {
+          const choice = await vscode.window.showWarningMessage(
+            'Fire this employee? They get a 7-day severance window in the graveyard, then are permanently deleted.',
+            { modal: true },
+            'Fire',
+          );
+          if (choice === 'Fire') {
+            // fireSession writes the index; the watcher self-echo is harmless —
+            // the webview just re-renders the same graveyard data idempotently.
+            const entry = fireSession(getSeveranceDir(), {
+              sessionId: agent.sessionId,
+              jsonlFile: agent.jsonlFile,
+              projectDir: agent.projectDir,
+              folderName:
+                agent.folderName ?? folderNameFromProjectDir(path.basename(agent.projectDir)),
+              palette: (message.palette as number) ?? 0,
+              hueShift: (message.hueShift as number) ?? 0,
+              firedAt: Date.now(),
+            });
+            if (entry) {
+              this.knownJsonlFiles.delete(agent.jsonlFile);
+              removeAgent(
+                agentId,
+                this.agents,
+                this.fileWatchers,
+                this.pollingTimers,
+                this.waitingTimers,
+                this.permissionTimers,
+                this.jsonlPollTimers,
+                this.persistAgents,
+              );
+              this.webview?.postMessage({ type: 'agentClosed', id: agentId });
+              this.pushSeverance('severanceUpdated');
+            } else {
+              // Compaction failed — show the notice from the extension host.
+              vscode.window.showWarningMessage(
+                'Pixel Agents: Could not compact the conversation — it stays at its desk.',
+              );
+            }
+          }
+        }
+```
+
+This wraps the existing fire logic (built in Tasks 11-13) in `if (choice === 'Fire')`. Verify the inner fire logic matches what is already in the file before wrapping — preserve it exactly, only add the `showWarningMessage` confirm and the `if (choice === 'Fire')` wrapper.
+
+- [ ] **Step 4: Verify**
+
+Run `cd webview-ui && npx tsc -b && cd ..`, `npm run check-types`, and `npm run lint` — all expect PASS.
+
+- [ ] **Step 5: Commit**
 
 ```bash
-git add webview-ui/src/office/components/ToolOverlay.tsx
-git commit -m "feat: add Fire button to the agent overlay"
+git add webview-ui/src/office/components/ToolOverlay.tsx src/PixelAgentsViewProvider.ts
+git commit -m "feat: add Fire button with extension-side confirm"
 ```
 
 ---
@@ -1932,6 +2100,7 @@ git commit -m "feat: add Fire button to the agent overlay"
 ## Task 18: Webview — wire fire/rehire in `App.tsx`
 
 **Files:**
+
 - Modify: `webview-ui/src/App.tsx`
 
 - [ ] **Step 1: Destructure `severanceEntries`**
@@ -1949,20 +2118,20 @@ Add `severanceEntries` to the destructuring of `useExtensionMessages(...)`:
 Near `handleCloseAgent` / `handleClick`, add:
 
 ```ts
-  const handleFireAgent = useCallback((id: number) => {
-    const os = getOfficeState();
-    const ch = os.characters.get(id);
-    vscode.postMessage({
-      type: 'fireSession',
-      id,
-      palette: ch?.palette ?? 0,
-      hueShift: ch?.hueShift ?? 0,
-    });
-  }, []);
+const handleFireAgent = useCallback((id: number) => {
+  const os = getOfficeState();
+  const ch = os.characters.get(id);
+  vscode.postMessage({
+    type: 'fireSession',
+    id,
+    palette: ch?.palette ?? 0,
+    hueShift: ch?.hueShift ?? 0,
+  });
+}, []);
 
-  const handleRehire = useCallback((sessionId: string) => {
-    vscode.postMessage({ type: 'rehireSession', sessionId });
-  }, []);
+const handleRehire = useCallback((sessionId: string) => {
+  vscode.postMessage({ type: 'rehireSession', sessionId });
+}, []);
 ```
 
 - [ ] **Step 3: Pass the callbacks to the components**
@@ -2018,6 +2187,6 @@ If all checks pass, the feature is complete. Use `superpowers:finishing-a-develo
 
 ## Self-Review Notes
 
-- **Spec coverage:** Component 1 (show all conversations) → Tasks 8, 10. Component 2 (severance store) → Tasks 3-7. Component 3 (firing, transactional) → Tasks 4, 11, 17. Component 4 (compactTranscript) → Task 2. Component 5 (graveyard rendering) → Tasks 15, 16. Component 6 (rehiring) → Tasks 5, 12. Component 7 (7-day reaper) → Tasks 6, 9. Protocol messages (`severanceLoaded`/`severanceUpdated`/`fireFailed`/`fireSession`/`rehireSession`) → Tasks 9, 11, 12, 13. Data model `SeveranceEntry` → Task 1.
+- **Spec coverage:** Component 1 (show all conversations) → Tasks 8, 10. Component 2 (severance store) → Tasks 3-7. Component 3 (firing, transactional) → Tasks 4, 11, 17. Component 4 (compactTranscript) → Task 2. Component 5 (graveyard rendering) → Tasks 15, 16. Component 6 (rehiring) → Tasks 5, 12. Component 7 (7-day reaper) → Tasks 6, 9. Protocol messages (`severanceLoaded`/`severanceUpdated`/`fireSession`/`rehireSession`) → Tasks 9, 11, 12, 13. Data model `SeveranceEntry` → Task 1.
 - **Known risk carried from the spec:** the compacted stub's `claude --resume` fidelity is best-effort; the validity check is structural only. Task 4's transactional guard ensures a failed compaction blocks the fire rather than destroying data.
 - **Type consistency:** `SeveranceEntry`, `FireSessionArgs`, `RehireResult`, `SeveranceWatcher`, `GraveyardRenderState`, `GraveyardGhostBounds` are each defined once and referenced consistently. `fireSession`/`rehireSession`/`purgeExpired`/`compactTranscript`/`extractDisplayName` signatures match between definition and call sites.
