@@ -50,6 +50,7 @@ import {
 } from './constants.js';
 import {
   adoptExistingFolderSessions,
+  adoptExternalSession,
   adoptExternalSessionFromHook,
   dismissedJsonlFiles,
   ensureProjectScan,
@@ -69,6 +70,7 @@ import {
   getSeveranceDir,
   purgeExpired,
   readSeveranceIndex,
+  rehireSession,
   type SeveranceWatcher,
   watchSeveranceIndex,
 } from './severanceManager.js';
@@ -531,6 +533,27 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
             });
           }
         }
+      } else if (message.type === 'rehireSession') {
+        const sessionId = message.sessionId as string;
+        // rehireSession writes the index; the watcher self-echo is harmless.
+        const result = rehireSession(getSeveranceDir(), sessionId);
+        if (result) {
+          this.knownJsonlFiles.add(result.restoredPath);
+          adoptExternalSession(
+            result.restoredPath,
+            result.projectDir,
+            this.nextAgentId,
+            this.agents,
+            this.fileWatchers,
+            this.pollingTimers,
+            this.waitingTimers,
+            this.permissionTimers,
+            this.webview,
+            this.persistAgents,
+            path.basename(result.projectDir),
+          );
+        }
+        this.pushSeverance('severanceUpdated');
       } else if (message.type === 'webviewReady') {
         restoreAgents(
           this.context,
