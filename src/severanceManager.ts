@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
+import { SEVERANCE_INDEX_POLL_INTERVAL_MS } from '../server/src/constants.js';
 import {
   LAYOUT_FILE_DIR,
   SEVERANCE_DIR_NAME,
@@ -249,4 +250,91 @@ export function purgeExpired(
   }
   writeSeveranceIndex(severanceDir, kept);
   return expired;
+}
+
+/** Handle for a severance index watcher. */
+export interface SeveranceWatcher {
+  /** Call right before writing the index ourselves, to suppress the self-echo. */
+  markOwnWrite(): void;
+  dispose(): void;
+}
+
+/**
+ * Watch the severance index for changes made by other VS Code windows.
+ * Hybrid fs.watch + polling, identical strategy to watchLayoutFile.
+ */
+export function watchSeveranceIndex(
+  severanceDir: string,
+  onExternalChange: (entries: SeveranceEntry[]) => void,
+): SeveranceWatcher {
+  const filePath = indexPath(severanceDir);
+  let skipNextChange = false;
+  let lastMtime = 0;
+  let fsWatcher: fs.FSWatcher | null = null;
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let disposed = false;
+
+  try {
+    if (fs.existsSync(filePath)) lastMtime = fs.statSync(filePath).mtimeMs;
+  } catch {
+    /* ignore */
+  }
+
+  function checkForChange(): void {
+    if (disposed) return;
+    try {
+      if (!fs.existsSync(filePath)) return;
+      const stat = fs.statSync(filePath);
+      if (stat.mtimeMs <= lastMtime) return;
+      lastMtime = stat.mtimeMs;
+      if (skipNextChange) {
+        skipNextChange = false;
+        return;
+      }
+      onExternalChange(readSeveranceIndex(severanceDir));
+    } catch (err) {
+      console.error('[Pixel Agents] Error checking severance index:', err);
+    }
+  }
+
+  function startFsWatch(): void {
+    if (disposed || fsWatcher) return;
+    try {
+      if (!fs.existsSync(filePath)) return;
+      fsWatcher = fs.watch(filePath, () => checkForChange());
+      fsWatcher.on('error', () => {
+        fsWatcher?.close();
+        fsWatcher = null;
+      });
+    } catch {
+      /* file may not exist yet — polling retries */
+    }
+  }
+
+  startFsWatch();
+  pollTimer = setInterval(() => {
+    if (disposed) return;
+    if (!fsWatcher) startFsWatch();
+    checkForChange();
+  }, SEVERANCE_INDEX_POLL_INTERVAL_MS);
+
+  return {
+    markOwnWrite(): void {
+      skipNextChange = true;
+      try {
+        if (fs.existsSync(filePath)) lastMtime = fs.statSync(filePath).mtimeMs;
+      } catch {
+        /* ignore */
+      }
+    },
+    dispose(): void {
+      disposed = true;
+      fsWatcher?.close();
+      fsWatcher = null;
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    },
+  };
 }
