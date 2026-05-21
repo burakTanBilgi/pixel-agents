@@ -132,6 +132,21 @@ function App() {
     vscode.postMessage({ type: 'closeAgent', id });
   }, []);
 
+  const handleFireAgent = useCallback((id: number) => {
+    const os = getOfficeState();
+    const ch = os.characters.get(id);
+    vscode.postMessage({
+      type: 'fireSession',
+      id,
+      palette: ch?.palette ?? 0,
+      hueShift: ch?.hueShift ?? 0,
+    });
+  }, []);
+
+  const handleRehire = useCallback((sessionId: string) => {
+    vscode.postMessage({ type: 'rehireSession', sessionId });
+  }, []);
+
   const handleClick = useCallback((agentId: number) => {
     // If clicked agent is a sub-agent, focus the parent's terminal instead
     const os = getOfficeState();
@@ -185,6 +200,7 @@ function App() {
         zoom={editor.zoom}
         onZoomChange={editor.handleZoomChange}
         panRef={editor.panRef}
+        onRehire={handleRehire}
       />
 
       {!isDebugMode ? (
@@ -247,6 +263,7 @@ function App() {
             zoom={editor.zoom}
             panRef={editor.panRef}
             onCloseAgent={handleCloseAgent}
+            onFireAgent={handleFireAgent}
             alwaysShowOverlay={alwaysShowOverlay}
           />
         </>
