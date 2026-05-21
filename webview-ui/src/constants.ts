@@ -148,3 +148,14 @@ export const FUEL_COLOR_CRITICAL = '#ff2222';
 export const FUEL_GAUGE_BG = '#222';
 export const TEAM_LEAD_COLOR = '#ffd700';
 export const TEAM_ROLE_COLOR = '#66aaff';
+
+// ── Graveyard (severance strip) ──────────────────────────────
+export const GRAVEYARD_STRIP_HEIGHT_PX = 56;
+export const GRAVEYARD_GHOST_SLOT_WIDTH_PX = 64;
+export const GRAVEYARD_GHOST_ALPHA = 0.45;
+export const GRAVEYARD_LABEL = 'SEVERANCE';
+export const GRAVEYARD_STRIP_BG = 'rgba(10, 10, 20, 0.85)';
+export const GRAVEYARD_STRIP_BORDER = '#2a2a3a';
+export const GRAVEYARD_LABEL_COLOR = '#8a8a9a';
+export const GRAVEYARD_COUNTDOWN_COLOR = '#c8c8d8';
+export const GRAVEYARD_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;

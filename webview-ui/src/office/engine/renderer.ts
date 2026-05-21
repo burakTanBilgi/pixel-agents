@@ -20,6 +20,15 @@ import {
   GHOST_PREVIEW_SPRITE_ALPHA,
   GHOST_PREVIEW_TINT_ALPHA,
   GHOST_VALID_TINT,
+  GRAVEYARD_COUNTDOWN_COLOR,
+  GRAVEYARD_GHOST_ALPHA,
+  GRAVEYARD_GHOST_SLOT_WIDTH_PX,
+  GRAVEYARD_LABEL,
+  GRAVEYARD_LABEL_COLOR,
+  GRAVEYARD_RETENTION_MS,
+  GRAVEYARD_STRIP_BG,
+  GRAVEYARD_STRIP_BORDER,
+  GRAVEYARD_STRIP_HEIGHT_PX,
   GRID_LINE_COLOR,
   HOVERED_OUTLINE_ALPHA,
   OUTLINE_Z_SORT_OFFSET,
@@ -44,10 +53,11 @@ import type {
   Character,
   FurnitureInstance,
   Seat,
+  SeveranceEntry,
   SpriteData,
   TileType as TileTypeVal,
 } from '../types.js';
-import { CharacterState, TILE_SIZE, TileType } from '../types.js';
+import { CharacterState, Direction, TILE_SIZE, TileType } from '../types.js';
 import { getWallInstances, hasWallSprites, wallColorToHex } from '../wallTiles.js';
 import { getCharacterSprite } from './characters.js';
 import { renderMatrixEffect } from './matrixEffect.js';
@@ -567,6 +577,79 @@ export interface SelectionRenderState {
   characters: Map<number, Character>;
 }
 
+/** Hit-target bounds for one graveyard ghost (device pixels). */
+export interface GraveyardGhostBounds {
+  sessionId: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface GraveyardRenderState {
+  entries: SeveranceEntry[];
+  /** Mutated by renderFrame: per-ghost click bounds for hit-testing. */
+  ghostBounds: GraveyardGhostBounds[];
+}
+
+/** Draw the screen-space graveyard strip along the bottom edge. */
+function renderGraveyardStrip(
+  ctx: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  graveyard: GraveyardRenderState,
+): void {
+  graveyard.ghostBounds = [];
+  if (graveyard.entries.length === 0) return;
+
+  const stripH = GRAVEYARD_STRIP_HEIGHT_PX;
+  const stripY = canvasHeight - stripH;
+
+  // Background + top border.
+  ctx.fillStyle = GRAVEYARD_STRIP_BG;
+  ctx.fillRect(0, stripY, canvasWidth, stripH);
+  ctx.fillStyle = GRAVEYARD_STRIP_BORDER;
+  ctx.fillRect(0, stripY, canvasWidth, 2);
+
+  // Label.
+  ctx.fillStyle = GRAVEYARD_LABEL_COLOR;
+  ctx.font = '10px monospace';
+  ctx.textBaseline = 'top';
+  ctx.fillText(GRAVEYARD_LABEL, 6, stripY + 4);
+
+  // Ghost slots.
+  const now = Date.now();
+  const slotW = GRAVEYARD_GHOST_SLOT_WIDTH_PX;
+  let x = 6;
+  const ghostY = stripY + 16;
+  for (const entry of graveyard.entries) {
+    const daysLeft = Math.max(
+      0,
+      Math.ceil((GRAVEYARD_RETENTION_MS - (now - entry.firedAt)) / (24 * 60 * 60 * 1000)),
+    );
+
+    ctx.save();
+    ctx.globalAlpha = GRAVEYARD_GHOST_ALPHA;
+    try {
+      const sprites = getCharacterSprites(entry.palette, entry.hueShift);
+      const spriteData = sprites.walk[Direction.DOWN][1]; // standing/idle frame
+      const cached = getCachedSprite(spriteData, 2);
+      ctx.drawImage(cached, x + slotW / 2 - cached.width / 2, ghostY);
+    } catch {
+      /* sprite unavailable — skip the image, keep the slot */
+    }
+    ctx.restore();
+
+    ctx.fillStyle = GRAVEYARD_COUNTDOWN_COLOR;
+    ctx.font = '9px monospace';
+    ctx.fillText(`${daysLeft}d left`, x + 4, stripY + stripH - 12);
+
+    graveyard.ghostBounds.push({ sessionId: entry.sessionId, x, y: stripY, w: slotW, h: stripH });
+    x += slotW;
+    if (x > canvasWidth - slotW) break; // strip is full
+  }
+}
+
 export function renderFrame(
   ctx: CanvasRenderingContext2D,
   canvasWidth: number,
@@ -582,6 +665,7 @@ export function renderFrame(
   tileColors?: Array<ColorValue | null>,
   layoutCols?: number,
   layoutRows?: number,
+  graveyard?: GraveyardRenderState,
 ): { offsetX: number; offsetY: number } {
   // Clear
   ctx.clearRect(0, 0, canvasWidth, canvasHeight);
@@ -694,6 +778,10 @@ export function renderFrame(
       editor.deleteButtonBounds = null;
       editor.rotateButtonBounds = null;
     }
+  }
+
+  if (graveyard) {
+    renderGraveyardStrip(ctx, canvasWidth, canvasHeight, graveyard);
   }
 
   return { offsetX, offsetY };
