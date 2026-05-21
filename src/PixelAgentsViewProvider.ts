@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
+import { SEVERANCE_PURGE_INTERVAL_MS, SEVERANCE_RETENTION_MS } from '../server/src/constants.js';
 import type { HookEvent } from '../server/src/hookEventHandler.js';
 import { HookEventHandler } from '../server/src/hookEventHandler.js';
 import {
@@ -62,6 +63,13 @@ import {
 } from './fileWatcher.js';
 import type { LayoutWatcher } from './layoutPersistence.js';
 import { readLayoutFromFile, watchLayoutFile, writeLayoutToFile } from './layoutPersistence.js';
+import {
+  getSeveranceDir,
+  purgeExpired,
+  readSeveranceIndex,
+  type SeveranceWatcher,
+  watchSeveranceIndex,
+} from './severanceManager.js';
 import { setHookProvider } from './transcriptParser.js';
 import type { AgentState } from './types.js';
 
@@ -107,6 +115,10 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
   // ServerConfig is not stored as a field; use this.pixelAgentsServer?.getConfig() if needed.
   private hookEventHandler: HookEventHandler | null = null;
 
+  // Severance (fire/rehire lifecycle)
+  private severanceWatcher: SeveranceWatcher | undefined;
+  private severancePurgeTimer: ReturnType<typeof setInterval> | undefined;
+
   constructor(private readonly context: vscode.ExtensionContext) {
     this.initHooks();
   }
@@ -122,6 +134,21 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
   private persistAgents = (): void => {
     persistAgents(this.agents, this.context);
   };
+
+  /** Read the severance index and push it to the webview. */
+  private pushSeverance(messageType: 'severanceLoaded' | 'severanceUpdated'): void {
+    const entries = readSeveranceIndex(getSeveranceDir());
+    this.webview?.postMessage({ type: messageType, entries });
+  }
+
+  /** Run the reaper and notify the webview if anything was purged. */
+  private runSeverancePurge(): void {
+    const removed = purgeExpired(getSeveranceDir(), Date.now(), SEVERANCE_RETENTION_MS);
+    if (removed.length > 0) {
+      this.severanceWatcher?.markOwnWrite();
+      this.pushSeverance('severanceUpdated');
+    }
+  }
 
   private initHooks(): void {
     this.hookEventHandler = new HookEventHandler(
@@ -519,6 +546,21 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
           hooksInfoShown,
           externalAssetDirectories: config.externalAssetDirectories,
         });
+
+        // Severance: purge expired, push current state, start reaper + watcher.
+        this.runSeverancePurge();
+        this.pushSeverance('severanceLoaded');
+        if (!this.severancePurgeTimer) {
+          this.severancePurgeTimer = setInterval(
+            () => this.runSeverancePurge(),
+            SEVERANCE_PURGE_INTERVAL_MS,
+          );
+        }
+        if (!this.severanceWatcher) {
+          this.severanceWatcher = watchSeveranceIndex(getSeveranceDir(), (entries) => {
+            this.webview?.postMessage({ type: 'severanceUpdated', entries });
+          });
+        }
 
         // Send workspace folders to webview (only when multi-root)
         const wsFolders = vscode.workspace.workspaceFolders;
@@ -958,6 +1000,8 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
       clearInterval(this.staleCheckTimer);
       this.staleCheckTimer = null;
     }
+    if (this.severancePurgeTimer) clearInterval(this.severancePurgeTimer);
+    this.severanceWatcher?.dispose();
   }
 }
 
