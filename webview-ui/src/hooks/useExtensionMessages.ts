@@ -484,10 +484,6 @@ export function useExtensionMessages(
         const entries = (msg.entries as SeveranceEntry[]) ?? [];
         setSeveranceEntries(entries);
         os.severanceEntries = entries;
-      } else if (msg.type === 'fireFailed') {
-        // Compaction failed — the employee stays. Surface a brief notice.
-        console.warn('[Pixel Agents] Fire failed:', msg.reason);
-        window.alert(typeof msg.reason === 'string' ? msg.reason : 'Could not fire that employee.');
       } else if (msg.type === 'externalAssetDirectoriesUpdated') {
         if (Array.isArray(msg.dirs)) {
           setExternalAssetDirectories(msg.dirs as string[]);

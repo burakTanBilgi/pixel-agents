@@ -528,11 +528,11 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
             this.webview?.postMessage({ type: 'agentClosed', id: agentId });
             this.pushSeverance('severanceUpdated');
           } else {
-            this.webview?.postMessage({
-              type: 'fireFailed',
-              id: agentId,
-              reason: 'Could not compact the conversation — it stays at its desk.',
-            });
+            // Compaction failed — show the notice from the extension host.
+            // (window.alert/confirm are no-ops inside a VS Code webview.)
+            vscode.window.showWarningMessage(
+              'Pixel Agents: Could not compact the conversation — it stays at its desk.',
+            );
           }
         }
       } else if (message.type === 'rehireSession') {
