@@ -240,3 +240,60 @@ describe('rehireSession', () => {
     expect(readSeveranceIndex(dir)).toEqual([]); // stale entry dropped
   });
 });
+
+describe('purgeExpired', () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixel-agents-sev-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  function seed(sessionId: string): void {
+    fs.mkdirSync(path.join(dir, 'stubs'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'stubs', `${sessionId}.jsonl`), '{}\n');
+  }
+
+  it('deletes only entries older than the retention window', async () => {
+    const { purgeExpired } = await import('../../src/severanceManager.js');
+    const now = 1_000_000;
+    const retention = 7 * 24 * 60 * 60 * 1000;
+    const fresh: SeveranceEntry = {
+      sessionId: 'fresh',
+      projectHash: 'h',
+      projectDir: '/p',
+      folderName: 'f',
+      displayName: 'd',
+      palette: 0,
+      hueShift: 0,
+      firedAt: now - 1000,
+    };
+    const stale: SeveranceEntry = {
+      sessionId: 'stale',
+      projectHash: 'h',
+      projectDir: '/p',
+      folderName: 'f',
+      displayName: 'd',
+      palette: 0,
+      hueShift: 0,
+      firedAt: now - retention - 1,
+    };
+    seed('fresh');
+    seed('stale');
+    writeSeveranceIndex(dir, [fresh, stale]);
+
+    const removed = purgeExpired(dir, now, retention);
+    expect(removed.map((e) => e.sessionId)).toEqual(['stale']);
+    expect(readSeveranceIndex(dir).map((e) => e.sessionId)).toEqual(['fresh']);
+    expect(fs.existsSync(path.join(dir, 'stubs', 'stale.jsonl'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, 'stubs', 'fresh.jsonl'))).toBe(true);
+  });
+
+  it('returns an empty array when nothing is expired', async () => {
+    const { purgeExpired } = await import('../../src/severanceManager.js');
+    expect(purgeExpired(dir, 1000, 5000)).toEqual([]);
+  });
+});

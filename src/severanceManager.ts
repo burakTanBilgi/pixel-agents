@@ -218,3 +218,35 @@ export function rehireSession(severanceDir: string, sessionId: string): RehireRe
   );
   return { restoredPath, projectDir: entry.projectDir };
 }
+
+/**
+ * Permanently delete every stub whose firedAt is older than retentionMs.
+ * Returns the removed entries. Idempotent and multi-window safe.
+ */
+export function purgeExpired(
+  severanceDir: string,
+  now: number,
+  retentionMs: number,
+): SeveranceEntry[] {
+  const index = readSeveranceIndex(severanceDir);
+  const expired: SeveranceEntry[] = [];
+  const kept: SeveranceEntry[] = [];
+  for (const entry of index) {
+    if (now - entry.firedAt >= retentionMs) {
+      expired.push(entry);
+    } else {
+      kept.push(entry);
+    }
+  }
+  if (expired.length === 0) return [];
+
+  for (const entry of expired) {
+    try {
+      fs.unlinkSync(stubPath(severanceDir, entry.sessionId));
+    } catch {
+      // Best-effort: file may already be gone.
+    }
+  }
+  writeSeveranceIndex(severanceDir, kept);
+  return expired;
+}
