@@ -7,7 +7,7 @@ import { buildDynamicCatalog } from '../office/layout/furnitureCatalog.js';
 import { migrateLayoutColors } from '../office/layout/layoutSerializer.js';
 import { setCharacterTemplates } from '../office/sprites/spriteData.js';
 import { extractToolName } from '../office/toolUtils.js';
-import type { OfficeLayout, ToolActivity } from '../office/types.js';
+import type { OfficeLayout, SeveranceEntry, ToolActivity } from '../office/types.js';
 import { setWallSprites } from '../office/wallTiles.js';
 import { vscode } from '../vscodeApi.js';
 
@@ -66,6 +66,7 @@ interface ExtensionMessageState {
   hooksEnabled: boolean;
   setHooksEnabled: (v: boolean) => void;
   hooksInfoShown: boolean;
+  severanceEntries: SeveranceEntry[];
 }
 
 function saveAgentSeats(os: OfficeState): void {
@@ -103,6 +104,7 @@ export function useExtensionMessages(
   const [alwaysShowLabels, setAlwaysShowLabels] = useState(false);
   const [hooksEnabled, setHooksEnabled] = useState(true);
   const [hooksInfoShown, setHooksInfoShown] = useState(true);
+  const [severanceEntries, setSeveranceEntries] = useState<SeveranceEntry[]>([]);
 
   // Track whether initial layout has been loaded (ref to avoid re-render)
   const layoutReadyRef = useRef(false);
@@ -478,6 +480,14 @@ export function useExtensionMessages(
         if (typeof msg.extensionVersion === 'string') {
           setExtensionVersion(msg.extensionVersion as string);
         }
+      } else if (msg.type === 'severanceLoaded' || msg.type === 'severanceUpdated') {
+        const entries = (msg.entries as SeveranceEntry[]) ?? [];
+        setSeveranceEntries(entries);
+        os.severanceEntries = entries;
+      } else if (msg.type === 'fireFailed') {
+        // Compaction failed — the employee stays. Surface a brief notice.
+        console.warn('[Pixel Agents] Fire failed:', msg.reason);
+        window.alert(typeof msg.reason === 'string' ? msg.reason : 'Could not fire that employee.');
       } else if (msg.type === 'externalAssetDirectoriesUpdated') {
         if (Array.isArray(msg.dirs)) {
           setExternalAssetDirectories(msg.dirs as string[]);
@@ -534,5 +544,6 @@ export function useExtensionMessages(
     hooksEnabled,
     setHooksEnabled,
     hooksInfoShown,
+    severanceEntries,
   };
 }
