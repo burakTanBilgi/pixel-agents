@@ -49,6 +49,7 @@ import {
   WORKSPACE_KEY_AGENT_SEATS,
 } from './constants.js';
 import {
+  adoptExistingFolderSessions,
   adoptExternalSessionFromHook,
   dismissedJsonlFiles,
   ensureProjectScan,
@@ -593,6 +594,25 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
           this.persistAgents,
           (agent) => this.registerAgentHook(agent),
           this.hooksEnabled,
+        );
+
+        // Show every existing conversation in this folder as an idle employee,
+        // skipping any that are currently fired (in the graveyard).
+        const firedSessionIds = new Set(
+          readSeveranceIndex(getSeveranceDir()).map((e) => e.sessionId),
+        );
+        adoptExistingFolderSessions(
+          projectDir,
+          firedSessionIds,
+          this.knownJsonlFiles,
+          this.nextAgentId,
+          this.agents,
+          this.fileWatchers,
+          this.pollingTimers,
+          this.waitingTimers,
+          this.permissionTimers,
+          this.webview,
+          this.persistAgents,
         );
 
         // Start external session scanning (detects VS Code extension panel sessions)
