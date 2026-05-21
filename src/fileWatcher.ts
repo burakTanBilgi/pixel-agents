@@ -1259,11 +1259,14 @@ function scanGlobalProjectDirs(
 
 /**
  * Adopt every existing conversation JSONL in a project directory as an idle
- * external agent (an "employee"). Skips files already tracked by an agent.
+ * external agent (an "employee"). Skips files already tracked by an agent and
+ * files whose session id is in the severance index (fired employees — their
+ * stub lives in the graveyard, not at a desk).
  * Run once after restoreAgents on webview-ready.
  */
 export function adoptExistingFolderSessions(
   projectDir: string,
+  firedSessionIds: Set<string>,
   knownJsonlFiles: Set<string>,
   nextAgentIdRef: { current: number },
   agents: Map<number, AgentState>,
@@ -1287,6 +1290,9 @@ export function adoptExistingFolderSessions(
   const folderName = folderNameFromProjectDir(path.basename(projectDir));
 
   for (const file of files) {
+    // Skip fired employees — their stub belongs in the graveyard, not at a desk.
+    if (firedSessionIds.has(path.basename(file, '.jsonl'))) continue;
+
     const normalized = path.resolve(file);
     let tracked = false;
     for (const agent of agents.values()) {
@@ -1311,6 +1317,7 @@ export function adoptExistingFolderSessions(
       persistAgents,
       folderName,
     );
+    console.log(`[Pixel Agents] Watcher: adopted existing folder session ${path.basename(file)}`);
   }
 }
 
