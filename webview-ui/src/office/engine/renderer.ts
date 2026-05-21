@@ -11,6 +11,7 @@ import {
   BUTTON_RADIUS_ZOOM_FACTOR,
   CHARACTER_SITTING_OFFSET_PX,
   CHARACTER_Z_SORT_OFFSET,
+  DAY_MS,
   DELETE_BUTTON_BG,
   FALLBACK_FLOOR_COLOR,
   GHOST_BORDER_HOVER_FILL,
@@ -21,10 +22,12 @@ import {
   GHOST_PREVIEW_TINT_ALPHA,
   GHOST_VALID_TINT,
   GRAVEYARD_COUNTDOWN_COLOR,
+  GRAVEYARD_COUNTDOWN_FONT,
   GRAVEYARD_GHOST_ALPHA,
   GRAVEYARD_GHOST_SLOT_WIDTH_PX,
   GRAVEYARD_LABEL,
   GRAVEYARD_LABEL_COLOR,
+  GRAVEYARD_LABEL_FONT,
   GRAVEYARD_RETENTION_MS,
   GRAVEYARD_STRIP_BG,
   GRAVEYARD_STRIP_BORDER,
@@ -613,7 +616,7 @@ function renderGraveyardStrip(
 
   // Label.
   ctx.fillStyle = GRAVEYARD_LABEL_COLOR;
-  ctx.font = '10px monospace';
+  ctx.font = GRAVEYARD_LABEL_FONT;
   ctx.textBaseline = 'top';
   ctx.fillText(GRAVEYARD_LABEL, 6, stripY + 4);
 
@@ -625,7 +628,7 @@ function renderGraveyardStrip(
   for (const entry of graveyard.entries) {
     const daysLeft = Math.max(
       0,
-      Math.ceil((GRAVEYARD_RETENTION_MS - (now - entry.firedAt)) / (24 * 60 * 60 * 1000)),
+      Math.ceil((GRAVEYARD_RETENTION_MS - (now - entry.firedAt)) / DAY_MS),
     );
 
     ctx.save();
@@ -641,7 +644,7 @@ function renderGraveyardStrip(
     ctx.restore();
 
     ctx.fillStyle = GRAVEYARD_COUNTDOWN_COLOR;
-    ctx.font = '9px monospace';
+    ctx.font = GRAVEYARD_COUNTDOWN_FONT;
     ctx.fillText(`${daysLeft}d left`, x + 4, stripY + stripH - 12);
 
     graveyard.ghostBounds.push({ sessionId: entry.sessionId, x, y: stripY, w: slotW, h: stripH });
