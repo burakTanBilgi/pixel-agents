@@ -65,6 +65,7 @@ import {
 import type { LayoutWatcher } from './layoutPersistence.js';
 import { readLayoutFromFile, watchLayoutFile, writeLayoutToFile } from './layoutPersistence.js';
 import {
+  fireSession,
   getSeveranceDir,
   purgeExpired,
   readSeveranceIndex,
@@ -491,6 +492,43 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
               this.persistAgents,
             );
             this.webview?.postMessage({ type: 'agentClosed', id });
+          }
+        }
+      } else if (message.type === 'fireSession') {
+        const agentId = message.id as number;
+        const agent = this.agents.get(agentId);
+        if (agent) {
+          // fireSession writes the index; the watcher self-echo is harmless —
+          // the webview just re-renders the same graveyard data idempotently.
+          const entry = fireSession(getSeveranceDir(), {
+            sessionId: agent.sessionId,
+            jsonlFile: agent.jsonlFile,
+            projectDir: agent.projectDir,
+            folderName: agent.folderName ?? path.basename(agent.projectDir),
+            palette: (message.palette as number) ?? 0,
+            hueShift: (message.hueShift as number) ?? 0,
+            firedAt: Date.now(),
+          });
+          if (entry) {
+            this.knownJsonlFiles.delete(agent.jsonlFile);
+            removeAgent(
+              agentId,
+              this.agents,
+              this.fileWatchers,
+              this.pollingTimers,
+              this.waitingTimers,
+              this.permissionTimers,
+              this.jsonlPollTimers,
+              this.persistAgents,
+            );
+            this.webview?.postMessage({ type: 'agentClosed', id: agentId });
+            this.pushSeverance('severanceUpdated');
+          } else {
+            this.webview?.postMessage({
+              type: 'fireFailed',
+              id: agentId,
+              reason: 'Could not compact the conversation — it stays at its desk.',
+            });
           }
         }
       } else if (message.type === 'webviewReady') {
