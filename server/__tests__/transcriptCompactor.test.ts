@@ -102,6 +102,37 @@ describe('compactTranscript', () => {
     expect(compactTranscript([line(firstUser), line(assistantToolUse)])).toBeNull();
   });
 
+  it('returns null when the first user prompt has no uuid', () => {
+    const noUuid = { type: 'user', message: { role: 'user', content: 'hi' } };
+    expect(compactTranscript([line(noUuid), line(lastAssistant)])).toBeNull();
+  });
+
+  it('picks the last assistant text in a multi-turn transcript', () => {
+    const firstReply = {
+      type: 'assistant',
+      uuid: 'ar1',
+      parentUuid: 'u1',
+      sessionId: 's1',
+      message: { role: 'assistant', content: [{ type: 'text', text: 'first reply' }] },
+    };
+    const secondUser = {
+      type: 'user',
+      uuid: 'u3',
+      parentUuid: 'ar1',
+      sessionId: 's1',
+      message: { role: 'user', content: 'do more' },
+    };
+    const out = compactTranscript([
+      line(firstUser),
+      line(firstReply),
+      line(secondUser),
+      line(lastAssistant),
+    ]);
+    const a = JSON.parse(out![1]);
+    expect(a.message.content[0].text).toContain('Login page is done.');
+    expect(a.message.content[0].text).not.toContain('first reply');
+  });
+
   it('returns null for empty input', () => {
     expect(compactTranscript([])).toBeNull();
   });

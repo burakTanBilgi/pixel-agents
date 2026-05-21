@@ -59,6 +59,7 @@ function isUserTextPrompt(rec: TranscriptRecord): boolean {
   const content = rec.message?.content;
   if (typeof content === 'string') return content.trim().length > 0;
   if (Array.isArray(content)) {
+    if (content.length === 0) return false;
     return !content.some(
       (b) => typeof b === 'object' && b !== null && (b as { type?: string }).type === 'tool_result',
     );
