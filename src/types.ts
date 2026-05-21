@@ -78,3 +78,23 @@ export interface PersistedAgent {
   leadAgentId?: number;
   teamUsesTmux?: boolean;
 }
+
+/** One fired conversation held in the severance store. */
+export interface SeveranceEntry {
+  /** Claude session id == stub file basename. */
+  sessionId: string;
+  /** `~/.claude/projects/<hash>` directory name. */
+  projectHash: string;
+  /** Absolute path to the original project directory. */
+  projectDir: string;
+  /** Human-readable workspace folder name. */
+  folderName: string;
+  /** Display name (derived from the conversation's first user prompt). */
+  displayName: string;
+  /** Character palette index 0-5 (supplied by the webview at fire time). */
+  palette: number;
+  /** Character hue shift in degrees (supplied by the webview at fire time). */
+  hueShift: number;
+  /** Epoch ms when the conversation was fired. */
+  firedAt: number;
+}

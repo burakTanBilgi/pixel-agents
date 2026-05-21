@@ -21,3 +21,8 @@ export const WORKSPACE_KEY_AGENTS = 'pixel-agents.agents';
 export const WORKSPACE_KEY_AGENT_SEATS = 'pixel-agents.agentSeats';
 export const WORKSPACE_KEY_LAYOUT = 'pixel-agents.layout';
 export const TERMINAL_NAME_PREFIX = 'Claude Code';
+
+// ── Severance Store ─────────────────────────────────────────
+export const SEVERANCE_DIR_NAME = 'severance';
+export const SEVERANCE_STUBS_DIR_NAME = 'stubs';
+export const SEVERANCE_INDEX_FILENAME = 'index.json';

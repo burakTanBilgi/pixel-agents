@@ -197,3 +197,15 @@ export interface Character {
   /** Cumulative output tokens consumed */
   outputTokens: number;
 }
+
+/** One fired conversation shown in the graveyard strip (mirror of the extension type). */
+export interface SeveranceEntry {
+  sessionId: string;
+  projectHash: string;
+  projectDir: string;
+  folderName: string;
+  displayName: string;
+  palette: number;
+  hueShift: number;
+  firedAt: number;
+}

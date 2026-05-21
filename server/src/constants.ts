@@ -57,3 +57,11 @@ export const HOOK_EVENT_BUFFER_MS = 5_000;
  *  the agent is cleaned up instead of staying as a zombie with pendingClear forever. */
 export const SESSION_END_GRACE_MS = 2000;
 export const MAX_HOOK_BODY_SIZE = 65_536; // 64KB
+
+// ── Severance Retention ─────────────────────────────────────
+/** Fired conversations are kept this long before permanent deletion. */
+export const SEVERANCE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+/** How often the reaper sweeps the severance store for expired stubs. */
+export const SEVERANCE_PURGE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+/** Polling backup interval for the severance index watcher. */
+export const SEVERANCE_INDEX_POLL_INTERVAL_MS = 2000;
