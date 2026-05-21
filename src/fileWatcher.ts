@@ -915,7 +915,7 @@ export function adoptExternalSessionFromHook(
   }
 }
 
-function adoptExternalSession(
+export function adoptExternalSession(
   jsonlFile: string,
   projectDir: string,
   nextAgentIdRef: { current: number },
@@ -1254,6 +1254,63 @@ function scanGlobalProjectDirs(
         folderName,
       );
     }
+  }
+}
+
+/**
+ * Adopt every existing conversation JSONL in a project directory as an idle
+ * external agent (an "employee"). Skips files already tracked by an agent.
+ * Run once after restoreAgents on webview-ready.
+ */
+export function adoptExistingFolderSessions(
+  projectDir: string,
+  knownJsonlFiles: Set<string>,
+  nextAgentIdRef: { current: number },
+  agents: Map<number, AgentState>,
+  fileWatchers: Map<number, fs.FSWatcher>,
+  pollingTimers: Map<number, ReturnType<typeof setInterval>>,
+  waitingTimers: Map<number, ReturnType<typeof setTimeout>>,
+  permissionTimers: Map<number, ReturnType<typeof setTimeout>>,
+  webview: vscode.Webview | undefined,
+  persistAgents: () => void,
+): void {
+  let files: string[];
+  try {
+    files = fs
+      .readdirSync(projectDir)
+      .filter((f) => f.endsWith('.jsonl'))
+      .map((f) => path.join(projectDir, f));
+  } catch {
+    return; // directory may not exist yet
+  }
+
+  const folderName = folderNameFromProjectDir(path.basename(projectDir));
+
+  for (const file of files) {
+    const normalized = path.resolve(file);
+    let tracked = false;
+    for (const agent of agents.values()) {
+      if (path.resolve(agent.jsonlFile) === normalized) {
+        tracked = true;
+        break;
+      }
+    }
+    if (tracked) continue;
+
+    knownJsonlFiles.add(file);
+    adoptExternalSession(
+      file,
+      projectDir,
+      nextAgentIdRef,
+      agents,
+      fileWatchers,
+      pollingTimers,
+      waitingTimers,
+      permissionTimers,
+      webview,
+      persistAgents,
+      folderName,
+    );
   }
 }
 
