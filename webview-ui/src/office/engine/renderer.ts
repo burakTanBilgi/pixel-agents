@@ -608,22 +608,24 @@ function renderGraveyardStrip(
   const stripH = GRAVEYARD_STRIP_HEIGHT_PX;
   const stripY = canvasHeight - stripH;
 
-  // Background + top border.
+  // Background + top border span the full width.
   ctx.fillStyle = GRAVEYARD_STRIP_BG;
   ctx.fillRect(0, stripY, canvasWidth, stripH);
   ctx.fillStyle = GRAVEYARD_STRIP_BORDER;
   ctx.fillRect(0, stripY, canvasWidth, 2);
 
-  // Label.
+  // Label + ghosts are right-aligned so they never collide with the
+  // bottom-left BottomToolbar that floats over the strip's left side.
   ctx.fillStyle = GRAVEYARD_LABEL_COLOR;
   ctx.font = GRAVEYARD_LABEL_FONT;
   ctx.textBaseline = 'top';
-  ctx.fillText(GRAVEYARD_LABEL, 6, stripY + 4);
+  ctx.textAlign = 'right';
+  ctx.fillText(GRAVEYARD_LABEL, canvasWidth - 6, stripY + 4);
+  ctx.textAlign = 'left';
 
-  // Ghost slots.
   const now = Date.now();
   const slotW = GRAVEYARD_GHOST_SLOT_WIDTH_PX;
-  let x = 6;
+  let x = canvasWidth - slotW - 6;
   const ghostY = stripY + 16;
   for (const entry of graveyard.entries) {
     const daysLeft = Math.max(
@@ -648,8 +650,8 @@ function renderGraveyardStrip(
     ctx.fillText(`${daysLeft}d left`, x + 4, stripY + stripH - 12);
 
     graveyard.ghostBounds.push({ sessionId: entry.sessionId, x, y: stripY, w: slotW, h: stripH });
-    x += slotW;
-    if (x > canvasWidth - slotW) break; // strip is full
+    x -= slotW;
+    if (x < 6) break;
   }
 }
 

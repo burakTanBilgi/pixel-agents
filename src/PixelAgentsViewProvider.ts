@@ -560,6 +560,10 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
             this.persistAgents,
             folderNameFromProjectDir(path.basename(result.projectDir)),
           );
+        } else {
+          vscode.window.showInformationMessage(
+            'Pixel Agents: That conversation is no longer available to rehire.',
+          );
         }
         this.pushSeverance('severanceUpdated');
       } else if (message.type === 'webviewReady') {
