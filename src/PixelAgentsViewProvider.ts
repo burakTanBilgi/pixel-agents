@@ -501,38 +501,44 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
         const agentId = message.id as number;
         const agent = this.agents.get(agentId);
         if (agent) {
-          // fireSession writes the index; the watcher self-echo is harmless —
-          // the webview just re-renders the same graveyard data idempotently.
-          const entry = fireSession(getSeveranceDir(), {
-            sessionId: agent.sessionId,
-            jsonlFile: agent.jsonlFile,
-            projectDir: agent.projectDir,
-            folderName:
-              agent.folderName ?? folderNameFromProjectDir(path.basename(agent.projectDir)),
-            palette: (message.palette as number) ?? 0,
-            hueShift: (message.hueShift as number) ?? 0,
-            firedAt: Date.now(),
-          });
-          if (entry) {
-            this.knownJsonlFiles.delete(agent.jsonlFile);
-            removeAgent(
-              agentId,
-              this.agents,
-              this.fileWatchers,
-              this.pollingTimers,
-              this.waitingTimers,
-              this.permissionTimers,
-              this.jsonlPollTimers,
-              this.persistAgents,
-            );
-            this.webview?.postMessage({ type: 'agentClosed', id: agentId });
-            this.pushSeverance('severanceUpdated');
-          } else {
-            // Compaction failed — show the notice from the extension host.
-            // (window.alert/confirm are no-ops inside a VS Code webview.)
-            vscode.window.showWarningMessage(
-              'Pixel Agents: Could not compact the conversation — it stays at its desk.',
-            );
+          const choice = await vscode.window.showWarningMessage(
+            'Fire this employee? They get a 7-day severance window in the graveyard, then are permanently deleted.',
+            { modal: true },
+            'Fire',
+          );
+          if (choice === 'Fire') {
+            // fireSession writes the index; the watcher self-echo is harmless —
+            // the webview just re-renders the same graveyard data idempotently.
+            const entry = fireSession(getSeveranceDir(), {
+              sessionId: agent.sessionId,
+              jsonlFile: agent.jsonlFile,
+              projectDir: agent.projectDir,
+              folderName:
+                agent.folderName ?? folderNameFromProjectDir(path.basename(agent.projectDir)),
+              palette: (message.palette as number) ?? 0,
+              hueShift: (message.hueShift as number) ?? 0,
+              firedAt: Date.now(),
+            });
+            if (entry) {
+              this.knownJsonlFiles.delete(agent.jsonlFile);
+              removeAgent(
+                agentId,
+                this.agents,
+                this.fileWatchers,
+                this.pollingTimers,
+                this.waitingTimers,
+                this.permissionTimers,
+                this.jsonlPollTimers,
+                this.persistAgents,
+              );
+              this.webview?.postMessage({ type: 'agentClosed', id: agentId });
+              this.pushSeverance('severanceUpdated');
+            } else {
+              // Compaction failed — show the notice from the extension host.
+              vscode.window.showWarningMessage(
+                'Pixel Agents: Could not compact the conversation — it stays at its desk.',
+              );
+            }
           }
         }
       } else if (message.type === 'rehireSession') {

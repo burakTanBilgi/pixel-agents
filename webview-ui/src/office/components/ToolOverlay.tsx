@@ -32,6 +32,7 @@ interface ToolOverlayProps {
   zoom: number;
   panRef: React.RefObject<{ x: number; y: number }>;
   onCloseAgent: (id: number) => void;
+  onFireAgent?: (id: number) => void;
   alwaysShowOverlay: boolean;
 }
 
@@ -75,6 +76,7 @@ export function ToolOverlay({
   zoom,
   panRef,
   onCloseAgent,
+  onFireAgent,
   alwaysShowOverlay,
 }: ToolOverlayProps) {
   const [, setTick] = useState(0);
@@ -207,18 +209,32 @@ export function ToolOverlay({
                 )}
               </div>
               {isSelected && !isSub && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onCloseAgent(id);
-                  }}
-                  title="Close agent"
-                  className="ml-2 shrink-0 leading-none"
-                >
-                  ×
-                </Button>
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onFireAgent?.(id);
+                    }}
+                    title="Fire employee"
+                    className="ml-2 shrink-0 leading-none"
+                  >
+                    🔥
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onCloseAgent(id);
+                    }}
+                    title="Close agent"
+                    className="ml-2 shrink-0 leading-none"
+                  >
+                    ×
+                  </Button>
+                </>
               )}
             </div>
             {isTeamAgent && totalTokens > 0 && (
