@@ -54,6 +54,7 @@ import {
   adoptExternalSessionFromHook,
   dismissedJsonlFiles,
   ensureProjectScan,
+  folderNameFromProjectDir,
   isTrackedProjectDir,
   reassignAgentToFile,
   scanForTeammateFiles,
@@ -506,7 +507,8 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
             sessionId: agent.sessionId,
             jsonlFile: agent.jsonlFile,
             projectDir: agent.projectDir,
-            folderName: agent.folderName ?? path.basename(agent.projectDir),
+            folderName:
+              agent.folderName ?? folderNameFromProjectDir(path.basename(agent.projectDir)),
             palette: (message.palette as number) ?? 0,
             hueShift: (message.hueShift as number) ?? 0,
             firedAt: Date.now(),
@@ -550,7 +552,7 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
             this.permissionTimers,
             this.webview,
             this.persistAgents,
-            path.basename(result.projectDir),
+            folderNameFromProjectDir(path.basename(result.projectDir)),
           );
         }
         this.pushSeverance('severanceUpdated');
