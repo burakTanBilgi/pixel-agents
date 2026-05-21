@@ -204,6 +204,10 @@ export function rehireSession(severanceDir: string, sessionId: string): RehireRe
     fs.copyFileSync(stub, restoredPath);
     fs.unlinkSync(stub);
   } catch (err) {
+    // If copyFileSync succeeded but unlinkSync(stub) failed, both the restored
+    // file and the stub now exist and the index entry is still present (the
+    // write-back below has not run). That is duplicate data, not data loss —
+    // the caller gets null and the entry stays so a later rehire can retry.
     console.error('[Pixel Agents] rehireSession: cannot restore stub:', err);
     return null;
   }

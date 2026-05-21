@@ -219,4 +219,24 @@ describe('rehireSession', () => {
     const { rehireSession } = await import('../../src/severanceManager.js');
     expect(rehireSession(dir, 'missing')).toBeNull();
   });
+
+  it('drops a stale index entry when the stub file is missing', async () => {
+    const { rehireSession } = await import('../../src/severanceManager.js');
+    // Index has an entry but no stub file on disk (e.g. purged by another window).
+    writeSeveranceIndex(dir, [
+      {
+        sessionId: 'ghost',
+        projectHash: 'h',
+        projectDir,
+        folderName: 'p',
+        displayName: 'd',
+        palette: 0,
+        hueShift: 0,
+        firedAt: 1,
+      },
+    ]);
+    const result = rehireSession(dir, 'ghost');
+    expect(result).toBeNull();
+    expect(readSeveranceIndex(dir)).toEqual([]); // stale entry dropped
+  });
 });
