@@ -17,6 +17,7 @@ import type { OfficeState } from '../engine/officeState.js';
 import type {
   DeleteButtonBounds,
   EditorRenderState,
+  GraveyardRenderState,
   RotateButtonBounds,
   SelectionRenderState,
 } from '../engine/renderer.js';
@@ -39,6 +40,7 @@ interface OfficeCanvasProps {
   zoom: number;
   onZoomChange: (zoom: number) => void;
   panRef: React.MutableRefObject<{ x: number; y: number }>;
+  onRehire?: (sessionId: string) => void;
 }
 
 export function OfficeCanvas({
@@ -56,6 +58,7 @@ export function OfficeCanvas({
   zoom,
   onZoomChange,
   panRef,
+  onRehire,
 }: OfficeCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -66,6 +69,7 @@ export function OfficeCanvas({
   // Delete/rotate button bounds (updated each frame by renderer)
   const deleteButtonBoundsRef = useRef<DeleteButtonBounds | null>(null);
   const rotateButtonBoundsRef = useRef<RotateButtonBounds | null>(null);
+  const graveyardStateRef = useRef<GraveyardRenderState>({ entries: [], ghostBounds: [] });
   // Right-click erase dragging
   const isEraseDraggingRef = useRef(false);
   // Zoom scroll accumulator for trackpad pinch sensitivity
@@ -252,6 +256,7 @@ export function OfficeCanvas({
           characters: officeState.characters,
         };
 
+        graveyardStateRef.current.entries = officeState.severanceEntries;
         const { offsetX, offsetY } = renderFrame(
           ctx,
           w,
@@ -267,6 +272,7 @@ export function OfficeCanvas({
           officeState.getLayout().tileColors,
           officeState.getLayout().cols,
           officeState.getLayout().rows,
+          graveyardStateRef.current,
         );
         offsetRef.current = { x: offsetX, y: offsetY };
 
@@ -668,6 +674,23 @@ export function OfficeCanvas({
 
   const handleClick = useCallback(
     (e: React.MouseEvent) => {
+      // Graveyard ghost click → rehire.
+      {
+        const pos = screenToWorld(e.clientX, e.clientY);
+        if (pos) {
+          for (const b of graveyardStateRef.current.ghostBounds) {
+            if (
+              pos.deviceX >= b.x &&
+              pos.deviceX <= b.x + b.w &&
+              pos.deviceY >= b.y &&
+              pos.deviceY <= b.y + b.h
+            ) {
+              onRehire?.(b.sessionId);
+              return;
+            }
+          }
+        }
+      }
       if (isEditMode) return; // handled by mouseDown/mouseUp
       const pos = screenToWorld(e.clientX, e.clientY);
       if (!pos) return;
@@ -728,7 +751,7 @@ export function OfficeCanvas({
         officeState.cameraFollowId = null;
       }
     },
-    [officeState, onClick, screenToWorld, screenToTile, isEditMode],
+    [officeState, onClick, screenToWorld, screenToTile, isEditMode, onRehire],
   );
 
   const handleMouseLeave = useCallback(() => {
