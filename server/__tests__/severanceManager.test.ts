@@ -122,4 +122,49 @@ describe('fireSession', () => {
     expect(fs.existsSync(jsonlFile)).toBe(true); // original untouched
     expect(readSeveranceIndex(dir)).toEqual([]);
   });
+
+  it('rolls back the stub and index when deleting the original fails', async () => {
+    const { fireSession } = await import('../../src/severanceManager.js');
+    // Place the transcript in a subdirectory we make read-only so that
+    // fs.unlinkSync on the file inside it throws EACCES — simulating a
+    // delete failure without needing to spy on the ESM fs namespace.
+    const lockedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixel-agents-locked-'));
+    const jsonlFile = path.join(lockedDir, 's3.jsonl');
+    const lines = [
+      JSON.stringify({
+        type: 'user',
+        uuid: 'u1',
+        parentUuid: null,
+        message: { role: 'user', content: 'Do the thing' },
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        uuid: 'a1',
+        parentUuid: 'u1',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }] },
+      }),
+    ];
+    fs.writeFileSync(jsonlFile, lines.join('\n') + '\n');
+    // Remove write permission from the directory so unlink fails.
+    fs.chmodSync(lockedDir, 0o555);
+    let entry: ReturnType<typeof fireSession>;
+    try {
+      entry = fireSession(dir, {
+        sessionId: 's3',
+        jsonlFile,
+        projectDir,
+        folderName: 'proj',
+        palette: 0,
+        hueShift: 0,
+        firedAt: 1,
+      });
+    } finally {
+      // Restore permissions so afterEach cleanup can remove the temp dir.
+      fs.chmodSync(lockedDir, 0o755);
+      fs.rmSync(lockedDir, { recursive: true, force: true });
+    }
+    expect(entry).toBeNull();
+    expect(fs.existsSync(path.join(dir, 'stubs', 's3.jsonl'))).toBe(false); // stub rolled back
+    expect(readSeveranceIndex(dir)).toEqual([]); // index rolled back
+  });
 });

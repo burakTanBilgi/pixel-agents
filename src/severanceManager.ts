@@ -104,35 +104,20 @@ export function fireSession(severanceDir: string, args: FireSessionArgs): Severa
   }
 
   const stub = compactTranscript(rawLines);
-  if (!stub || stub.length === 0) {
+  if (!stub) {
     return null; // compaction failed — abort, original untouched
   }
 
   const displayName = extractDisplayName(rawLines);
 
+  // 1. Write the stub.
   try {
-    // 1. Write the stub.
     writeFileAtomic(stubPath(severanceDir, args.sessionId), stub.join('\n') + '\n');
   } catch (err) {
     console.error('[Pixel Agents] fireSession: cannot write stub:', err);
     return null; // original still untouched
   }
 
-  // 2. Destroy the original (point of no return).
-  try {
-    fs.unlinkSync(args.jsonlFile);
-  } catch (err) {
-    console.error('[Pixel Agents] fireSession: cannot delete original:', err);
-    // Roll back the stub so we do not orphan it.
-    try {
-      fs.unlinkSync(stubPath(severanceDir, args.sessionId));
-    } catch {
-      /* ignore */
-    }
-    return null;
-  }
-
-  // 3. Index the entry.
   const entry: SeveranceEntry = {
     sessionId: args.sessionId,
     projectHash: path.basename(args.projectDir),
@@ -143,8 +128,40 @@ export function fireSession(severanceDir: string, args: FireSessionArgs): Severa
     hueShift: args.hueShift,
     firedAt: args.firedAt,
   };
+
+  // 2. Persist the index entry BEFORE destroying the original, then verify it
+  //    landed (writeSeveranceIndex swallows its own errors). If it did not
+  //    persist, abort with the original still intact.
   const index = readSeveranceIndex(severanceDir).filter((e) => e.sessionId !== args.sessionId);
   index.push(entry);
   writeSeveranceIndex(severanceDir, index);
+  if (!readSeveranceIndex(severanceDir).some((e) => e.sessionId === args.sessionId)) {
+    console.error('[Pixel Agents] fireSession: index write failed — aborting, original kept');
+    try {
+      fs.unlinkSync(stubPath(severanceDir, args.sessionId));
+    } catch {
+      /* ignore */
+    }
+    return null; // original untouched
+  }
+
+  // 3. Destroy the original — point of no return (stub + index are both safe).
+  try {
+    fs.unlinkSync(args.jsonlFile);
+  } catch (err) {
+    console.error('[Pixel Agents] fireSession: cannot delete original:', err);
+    // Roll back: remove the index entry and the orphaned stub.
+    writeSeveranceIndex(
+      severanceDir,
+      readSeveranceIndex(severanceDir).filter((e) => e.sessionId !== args.sessionId),
+    );
+    try {
+      fs.unlinkSync(stubPath(severanceDir, args.sessionId));
+    } catch {
+      /* ignore */
+    }
+    return null;
+  }
+
   return entry;
 }
