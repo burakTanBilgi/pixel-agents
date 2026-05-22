@@ -1431,3 +1431,19 @@ export function reassignAgentToFile(
   );
   readNewLines(agentId, agents, waitingTimers, permissionTimers, webview);
 }
+
+/**
+ * Stop scanning a project directory: remove it from the tracked set and drop
+ * its seeded-mtime and known-file entries so a later re-add starts clean.
+ * Idempotent — a no-op if the directory was not tracked.
+ */
+export function untrackProjectDir(projectDir: string, knownJsonlFiles: Set<string>): void {
+  trackedProjectDirs.delete(projectDir);
+  const prefix = projectDir.endsWith(path.sep) ? projectDir : projectDir + path.sep;
+  for (const file of [...seededMtimes.keys()]) {
+    if (file.startsWith(prefix)) seededMtimes.delete(file);
+  }
+  for (const file of [...knownJsonlFiles]) {
+    if (file.startsWith(prefix)) knownJsonlFiles.delete(file);
+  }
+}
