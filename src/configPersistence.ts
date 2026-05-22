@@ -6,10 +6,12 @@ import { CONFIG_FILE_NAME, LAYOUT_FILE_DIR } from './constants.js';
 
 interface PixelAgentsConfig {
   externalAssetDirectories: string[];
+  watchedDirectories: string[];
 }
 
 const DEFAULT_CONFIG: PixelAgentsConfig = {
   externalAssetDirectories: [],
+  watchedDirectories: [],
 };
 
 function getConfigFilePath(): string {
@@ -25,6 +27,9 @@ export function readConfig(): PixelAgentsConfig {
     return {
       externalAssetDirectories: Array.isArray(parsed.externalAssetDirectories)
         ? parsed.externalAssetDirectories.filter((d): d is string => typeof d === 'string')
+        : [],
+      watchedDirectories: Array.isArray(parsed.watchedDirectories)
+        ? parsed.watchedDirectories.filter((d): d is string => typeof d === 'string')
         : [],
     };
   } catch (err) {
