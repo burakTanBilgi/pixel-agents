@@ -947,6 +947,58 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
           type: 'externalAssetDirectoriesUpdated',
           dirs: cfg.externalAssetDirectories,
         });
+      } else if (message.type === 'addWatchedDirectory') {
+        const uris = await vscode.window.showOpenDialog({
+          canSelectFolders: true,
+          canSelectFiles: false,
+          canSelectMany: false,
+          openLabel: 'Select Directory to Watch',
+        });
+        if (uris && uris.length > 0) {
+          const newPath = uris[0].fsPath;
+          const cfg = readConfig();
+          if (!cfg.watchedDirectories.includes(newPath)) {
+            cfg.watchedDirectories.push(newPath);
+            writeConfig(cfg);
+            const watchedPd = getProjectDirPath(newPath);
+            const firedSessionIds = new Set(
+              readSeveranceIndex(getSeveranceDir()).map((e) => e.sessionId),
+            );
+            ensureProjectScan(
+              watchedPd,
+              this.knownJsonlFiles,
+              this.projectScanTimer,
+              this.activeAgentId,
+              this.nextAgentId,
+              this.agents,
+              this.fileWatchers,
+              this.pollingTimers,
+              this.waitingTimers,
+              this.permissionTimers,
+              this.webview,
+              this.persistAgents,
+              undefined,
+              this.hooksEnabled,
+            );
+            adoptExistingFolderSessions(
+              watchedPd,
+              firedSessionIds,
+              this.knownJsonlFiles,
+              this.nextAgentId,
+              this.agents,
+              this.fileWatchers,
+              this.pollingTimers,
+              this.waitingTimers,
+              this.permissionTimers,
+              this.webview,
+              this.persistAgents,
+            );
+          }
+          this.webview?.postMessage({
+            type: 'watchedDirectoriesUpdated',
+            dirs: cfg.watchedDirectories,
+          });
+        }
       } else if (message.type === 'importLayout') {
         const uris = await vscode.window.showOpenDialog({
           filters: { 'JSON Files': ['json'] },
