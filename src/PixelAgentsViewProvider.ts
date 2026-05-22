@@ -620,6 +620,7 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
           hooksEnabled,
           hooksInfoShown,
           externalAssetDirectories: config.externalAssetDirectories,
+          watchedDirectories: config.watchedDirectories,
         });
 
         // Severance: purge expired, push current state, start reaper + watcher.
@@ -687,6 +688,48 @@ export class PixelAgentsViewProvider implements vscode.WebviewViewProvider {
           this.webview,
           this.persistAgents,
         );
+
+        // Register user-chosen watched directories — each shows all of its
+        // conversations as employees, exactly like the current folder.
+        const watchedAlreadyScanned = new Set<string>([projectDir]);
+        for (const folder of vscode.workspace.workspaceFolders ?? []) {
+          const fpd = getProjectDirPath(folder.uri.fsPath);
+          if (fpd) watchedAlreadyScanned.add(fpd);
+        }
+        for (const watchedDir of config.watchedDirectories) {
+          const watchedPd = getProjectDirPath(watchedDir);
+          if (!watchedPd || watchedAlreadyScanned.has(watchedPd)) continue;
+          watchedAlreadyScanned.add(watchedPd);
+          ensureProjectScan(
+            watchedPd,
+            this.knownJsonlFiles,
+            this.projectScanTimer,
+            this.activeAgentId,
+            this.nextAgentId,
+            this.agents,
+            this.fileWatchers,
+            this.pollingTimers,
+            this.waitingTimers,
+            this.permissionTimers,
+            this.webview,
+            this.persistAgents,
+            undefined,
+            this.hooksEnabled,
+          );
+          adoptExistingFolderSessions(
+            watchedPd,
+            firedSessionIds,
+            this.knownJsonlFiles,
+            this.nextAgentId,
+            this.agents,
+            this.fileWatchers,
+            this.pollingTimers,
+            this.waitingTimers,
+            this.permissionTimers,
+            this.webview,
+            this.persistAgents,
+          );
+        }
 
         // Start external session scanning (detects VS Code extension panel sessions)
         if (!this.externalScanTimer) {
